@@ -404,6 +404,33 @@ describe("PostgreSQL bookmark API", () => {
     assert.equal((await submit(editor.cookie, newer.token)).status, 201);
     assert.equal((await pool.query("SELECT count(*) FROM api_attendance WHERE event_id=$1", [event.id])).rows[0].count, "2");
 
+    // Each person sees only their own check-ins, with the points earned: 10 unless the event sets checkInPoints.
+    const records = z.array(z.object({
+      id: z.string(), eventId: z.string(), eventTitle: z.string(), orgId: z.string(), orgName: z.string(),
+      attendeeId: z.string(), attendeeName: z.string(), attendeeEmail: z.string(), checkedInAt: z.string(), pointsAwarded: z.number(),
+    }));
+    const mine = async (cookie: string) => records.parse(await (await request("/me/attendance", cookie)).json());
+    const managed = async (cookie: string) => records.parse(await (await request("/attendance", cookie)).json());
+    const mayaRecords = await mine(maya.cookie);
+    assert.deepEqual(mayaRecords.map(r => [r.eventId, r.attendeeId, r.eventTitle, r.orgId, r.pointsAwarded]),
+      [[event.id, maya.user.userId, eventBody().title, event.org.id, 10]]);
+    assert.equal(mayaRecords[0].checkedInAt, done.checkedInAt);
+    assert.deepEqual((await mine(jordan.cookie)).map(r => r.attendeeId), [jordan.user.userId]);
+    assert.deepEqual(await mine(outsider.cookie), []);
+    assert.equal((await request("/me/attendance")).status, 401);
+    await pool.query(`UPDATE api_events SET payload = payload || '{"checkInPoints": 25}'::jsonb WHERE id = $1`, [event.id]);
+    assert.deepEqual((await mine(maya.cookie)).map(r => r.pointsAwarded), [25]);
+    await pool.query(`UPDATE api_events SET payload = payload || '{"checkInPoints": "lots"}'::jsonb WHERE id = $1`, [event.id]);
+    assert.deepEqual((await mine(maya.cookie)).map(r => r.pointsAwarded), [10]);
+
+    // The officer report covers events the caller created, edits or leads, and nothing else.
+    const everyone = [jordan.user.userId, maya.user.userId];
+    assert.deepEqual((await managed(owner.cookie)).map(r => r.attendeeId), everyone);
+    assert.deepEqual((await managed(editor.cookie)).map(r => r.attendeeId), everyone);
+    assert.deepEqual(await managed(outsider.cookie), []);
+    assert.deepEqual(await managed(maya.cookie), []);
+    assert.equal((await request("/attendance")).status, 401);
+
     // Deleting the event removes its codes and attendance.
     assert.equal((await request(`/events/${event.id}`, owner.cookie, "DELETE")).status, 204);
     assert.equal((await pool.query("SELECT count(*) FROM api_attendance WHERE event_id=$1", [event.id])).rows[0].count, "0");
