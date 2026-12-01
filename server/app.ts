@@ -8,6 +8,8 @@ import { CHECK_IN_TTL_SECONDS, MIN_SECRET_LENGTH, readCheckInToken, signCheckInT
 
 const COOKIE = "flyerrr_session";
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
+// Points a check-in earns when its event does not set checkInPoints. Matches pointsForEvent in src/data/appDatabase.ts.
+const DEFAULT_CHECK_IN_POINTS = 10;
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 const idSchema = z.string().uuid();
 interface User { id: string; email: string; name: string; role: "student" | "org_officer" }
@@ -559,6 +561,38 @@ export const createApi = async (pool: Pool, options: { origin: string; secureCoo
     const result = await pool.query(
       `SELECT a.user_id AS "userId", u.name, u.email, a.checked_in_at AS "checkedInAt", a.checked_in_by AS "checkedInBy"
        FROM api_attendance a JOIN api_users u ON u.id = a.user_id WHERE a.event_id = $1 ORDER BY a.checked_in_at, a.user_id`, [id],
+    );
+    res.json(result.rows);
+  });
+  // Attendance in the shape the client's AttendanceRecord uses, with the points each check-in earned.
+  // Points are not stored: they are read from the event when asked for, so the rule lives in one place.
+  // An event earns its own checkInPoints if it has a whole number there, and DEFAULT_CHECK_IN_POINTS otherwise,
+  // the same rule the offline mode uses.
+  const attendanceSelect = `SELECT a.id, a.event_id AS "eventId", e.payload->>'title' AS "eventTitle",
+      o.id AS "orgId", o.name AS "orgName", a.user_id AS "attendeeId", u.name AS "attendeeName", u.email AS "attendeeEmail",
+      a.checked_in_at AS "checkedInAt",
+      CASE WHEN jsonb_typeof(e.payload->'checkInPoints') = 'number' AND (e.payload->>'checkInPoints') ~ '^[0-9]{1,4}$'
+           THEN (e.payload->>'checkInPoints')::int ELSE ${DEFAULT_CHECK_IN_POINTS} END AS "pointsAwarded"
+    FROM api_attendance a
+    JOIN api_events e ON e.id = a.event_id
+    JOIN api_organizations o ON o.id = e.organization_id
+    JOIN api_users u ON u.id = a.user_id`;
+  // The signed-in person's own check-ins, newest first. Feeds History, Rewards, Profile and the Resume Builder.
+  app.get("/api/me/attendance", async (_req, res) => {
+    const user: User = res.locals.user;
+    const result = await pool.query(`${attendanceSelect} WHERE a.user_id = $1 ORDER BY a.checked_in_at DESC, a.id`, [user.id]);
+    res.json(result.rows);
+  });
+  // Every check-in at events the caller manages, newest first: events they created, events they were
+  // invited to edit, and events of organizations they lead. The same people who can see one event's list.
+  app.get("/api/attendance", async (_req, res) => {
+    const user: User = res.locals.user;
+    const result = await pool.query(
+      `${attendanceSelect}
+       WHERE e.created_by = $1
+          OR EXISTS (SELECT 1 FROM api_event_editors x WHERE x.event_id = e.id AND x.user_id = $1)
+          OR EXISTS (SELECT 1 FROM api_organization_members m WHERE m.organization_id = e.organization_id AND m.user_id = $1 AND m.role = 'leader')
+       ORDER BY a.checked_in_at DESC, a.id`, [user.id],
     );
     res.json(result.rows);
   });
