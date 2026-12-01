@@ -3,7 +3,7 @@
   "info": {
     "title": "Flyerrr API",
     "version": "1.0.0",
-    "description": "HTTP API for accounts, events, organizations and bookmarks. This file is the contract: `server/openapi.test.ts` fails when a route in `server/app.ts` is missing from it, or documented here but not served.\n\nEvery route except `/api/health` and `/api/auth/*` needs the session cookie. Every write (anything but GET, HEAD and OPTIONS) must send an `Origin` header matching the server's `APP_ORIGIN`, or it gets 403. Unknown `/api` paths return 404 with `{ \"error\": \"Endpoint not found.\" }`. A request body over 12 MB returns 413; invalid JSON returns 400."
+    "description": "HTTP API for accounts, events, organizations and bookmarks. This file is the contract: `server/openapi.test.ts` fails when a route in `server/routes/` is missing from it, or documented here but not served.\n\nEvery route except `/api/health` and `/api/auth/*` needs the session cookie. Every write (anything but GET, HEAD and OPTIONS) must send an `Origin` header matching the server's `APP_ORIGIN`, or it gets 403. Unknown `/api` paths return 404 with `{ \"error\": \"Endpoint not found.\" }`. A request body over 12 MB returns 413; invalid JSON returns 400."
   },
   "servers": [
     {
