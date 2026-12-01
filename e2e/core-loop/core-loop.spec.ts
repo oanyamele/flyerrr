@@ -70,12 +70,61 @@ test.fixme("student RSVPs and sees the event in reminders", async () => {
   // Reminders. Needs RSVPs/reminders on the server.
 });
 
-test.fixme("two browsers: student presents a check-in code and the officer validates it", async () => {
-  // Blocked by #18: check-in codes are stored in the student's browser, so an
-  // officer on another device can't validate them. Needs server-issued tokens.
+const CHECK_IN_EVENT = "Core Loop Check-In";
+
+/** Officer publishes an event through the real API. */
+const publishEvent = async (officer: Page, title: string) => {
+  await officer.goto("/create-event");
+  await officer.getByPlaceholder("e.g. Fall Career Fair").fill(title);
+  await officer.getByPlaceholder("Tell students what to expect...").fill("Bring your phone to check in.");
+  await officer.getByLabel("Date", { exact: true }).fill(new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10));
+  await officer.getByLabel("Time", { exact: true }).fill("17:00");
+  await officer.getByPlaceholder("e.g. Student Center Ballroom").fill("Founders Library");
+  await officer.getByRole("button", { name: "Publish Event" }).click();
+  await expect(officer).toHaveURL(/\/$/);
+};
+
+// Two browser contexts are two devices: they share nothing but the server (#18, #19).
+test("two browsers: student presents a check-in code and the officer validates it", async ({ browser }) => {
+  const officerContext = await browser.newContext();
+  const studentContext = await browser.newContext();
+  const officer = await officerContext.newPage();
+  const student = await studentContext.newPage();
+
+  await signIn(officer, "officer@howard.edu");
+  await publishEvent(officer, CHECK_IN_EVENT);
+  await signIn(student, "core.checkin@bison.howard.edu", true);
+
+  // The student's device asks the server for a code. The button's label changes when
+  // NFC is removed (PR 59), so accept either.
+  await student.goto("/tap-in");
+  await student.getByLabel("Select event for check-in").selectOption({ label: CHECK_IN_EVENT });
+  await student.getByRole("button", { name: /Open backup QR check-in|Show My Check-In QR/ }).first().click();
+  const shown = student.getByTestId("check-in-code");
+  await expect(shown).not.toHaveText("Generating code…");
+  const code = (await shown.innerText()).trim();
+  expect(code).toMatch(/^[\w-]+\.[\w-]+$/);
+
+  // The officer's device validates it, and the attendee appears in the event's list.
+  await officer.goto("/tap-in");
+  await officer.getByLabel("Select event to validate").selectOption({ label: CHECK_IN_EVENT });
+  await officer.getByLabel("Scanned QR payload").fill(code);
+  await officer.getByRole("button", { name: "Validate Attendance" }).click();
+  await expect(officer.getByText(new RegExp(`Core Loop Student checked in for ${CHECK_IN_EVENT}`)).first()).toBeVisible();
+  await expect(officer.getByRole("list", { name: "Checked-in attendees" })).toContainText("Core Loop Student");
+
+  // The check-in is stored on the server: a fresh load on the officer's device still shows it.
+  await officer.reload();
+  await officer.getByLabel("Select event to validate").selectOption({ label: CHECK_IN_EVENT });
+  await expect(officer.getByRole("list", { name: "Checked-in attendees" })).toContainText("Core Loop Student");
+
+  await officerContext.close();
+  await studentContext.close();
 });
 
 test.fixme("student's points and attendance history update after check-in", async () => {
-  // Blocked by #19: a validated check-in doesn't save an attendance record yet,
-  // so there are no points or history to check.
+  // Attendance is now saved on the server (#19), but History, Rewards and Profile
+  // still read the browser's own records in server mode. Unblocked by PR 82
+  // (GET /api/me/attendance with points): once it merges, check that History
+  // shows this check-in with "+10 pts" and Rewards totals 10.
 });
