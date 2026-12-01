@@ -46,7 +46,7 @@ const renderEvent = () => render(
 
 const openQr = async () => {
   fireEvent.click(await screen.findByRole("button", { name: "RSVP - I'm in!" }));
-  fireEvent.click(await screen.findByRole("button", { name: /Show QR Backup Check-In/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /Show Check-In QR/ }));
 };
 
 describe("event page check-in QR in server mode", () => {
