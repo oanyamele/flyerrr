@@ -490,6 +490,7 @@ describe("PostgreSQL bookmark API", () => {
     const kept = (await pool.query("SELECT organization_name, organization_id FROM api_org_verification_decisions WHERE organization_name = 'Second Club'")).rows;
     assert.deepEqual(kept, [{ organization_name: "Second Club", organization_id: null }]);
   });
+
   it("answers malformed requests with clear errors and limits sign-in attempts through the real server", async () => {
     // A fresh server starts this test with its own sign-in counter, so earlier tests cannot trip the limit.
     await stop();
@@ -512,11 +513,12 @@ describe("PostgreSQL bookmark API", () => {
     assert.equal(huge.status, 413);
     assert.deepEqual(await huge.json(), { error: "Image is too large." });
 
-    // 30 failed sign-ins from one address are answered normally; the 31st is refused even with the right password.
+    // 30 wrong guesses at one account are answered normally; after that even the right password is refused,
+    // because the limiter runs before the password is checked.
     await stop();
     await start();
     for (let i = 0; i < 30; i++) {
-      const attempt = await request("/auth/login", "", "POST", { email: `nobody${i}@howard.edu`, password: "WrongPassword123" });
+      const attempt = await request("/auth/login", "", "POST", { email: "errors@howard.edu", password: `WrongPassword${i}` });
       assert.equal(attempt.status, 401, `attempt ${i + 1}`);
     }
     const blocked = await request("/auth/login", "", "POST", { email: "errors@howard.edu", password: "GoodPassword123" });
@@ -525,5 +527,52 @@ describe("PostgreSQL bookmark API", () => {
     // Leave a fresh counter behind for any test added after this one.
     await stop();
     await start();
+  });
+
+  it("limits sign-in attempts strictly per email, loosely per address, and trusts X-Forwarded-For only when told to", async () => {
+    // Each scenario gets its own app, so its counters start empty and other tests are unaffected.
+    const listen = async (extra: { trustProxyHops?: number; attemptsPerAddress?: number }) => {
+      const app = await createApi(pool, { origin, secureCookies: false, checkInSecret, ...extra });
+      const extraServer = app.listen(0, "127.0.0.1");
+      await new Promise<void>(resolve => extraServer.once("listening", resolve));
+      const address = extraServer.address();
+      if (!address || typeof address === "string") throw new Error("No server address");
+      const url = `http://127.0.0.1:${address.port}`;
+      const close = () => new Promise<void>((resolve, reject) => {
+        extraServer.closeAllConnections();
+        extraServer.close(error => error ? reject(error) : resolve());
+      });
+      const attempt = (email: string, forwardedFor?: string) => fetch(`${url}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin, ...(forwardedFor ? { "X-Forwarded-For": forwardedFor } : {}) },
+        body: JSON.stringify({ email, password: "WrongPassword123" }),
+      });
+      return { attempt, close };
+    };
+
+    // Default limits: a whole class signing in from one shared address is not locked out...
+    const shared = await listen({});
+    for (let i = 0; i < 40; i++) assert.equal((await shared.attempt(`classmate${i}@howard.edu`)).status, 401, `classmate ${i + 1}`);
+    // ...but one account still gets only 30 guesses.
+    for (let i = 0; i < 30; i++) assert.equal((await shared.attempt("victim@howard.edu")).status, 401, `guess ${i + 1}`);
+    const blocked = await shared.attempt("victim@howard.edu");
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.headers.get("retry-after"), "900");
+    await shared.close();
+
+    // Behind a trusted proxy, each forwarded client address has its own counter.
+    const proxied = await listen({ trustProxyHops: 1, attemptsPerAddress: 2 });
+    assert.equal((await proxied.attempt("a1@howard.edu", "203.0.113.1")).status, 401);
+    assert.equal((await proxied.attempt("a2@howard.edu", "203.0.113.1")).status, 401);
+    assert.equal((await proxied.attempt("a3@howard.edu", "203.0.113.1")).status, 429);
+    assert.equal((await proxied.attempt("b1@howard.edu", "203.0.113.2")).status, 401);
+    await proxied.close();
+
+    // Without trustProxyHops the header is ignored, so changing it does not dodge the address limit.
+    const direct = await listen({ attemptsPerAddress: 2 });
+    assert.equal((await direct.attempt("c1@howard.edu", "203.0.113.1")).status, 401);
+    assert.equal((await direct.attempt("c2@howard.edu", "203.0.113.2")).status, 401);
+    assert.equal((await direct.attempt("c3@howard.edu", "203.0.113.3")).status, 429);
+    await direct.close();
   });
 });

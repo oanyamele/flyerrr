@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { authThrottle } from "./middleware/authThrottle";
+import { ATTEMPTS_PER_ADDRESS, ATTEMPTS_PER_EMAIL, authThrottle } from "./middleware/authThrottle";
 import { securityHeaders } from "./middleware/security";
 
 // Unit tests for the request middleware. Each middleware is a plain function, so these run
@@ -25,13 +25,18 @@ const run = (handler: RequestHandler, req: { method: string; path?: string; ip?:
   return sent;
 };
 const login = (email: string, ip = "10.0.0.1") => ({ method: "POST", path: "/login", ip, body: { email } });
-const LIMIT = 30;
+const LIMIT = ATTEMPTS_PER_EMAIL;
 
 describe("authThrottle", () => {
-  it("lets the first 30 attempts from one address through and refuses the 31st with 429 and Retry-After", () => {
+  it("uses 30 attempts per email and 300 per address", () => {
+    assert.equal(ATTEMPTS_PER_EMAIL, 30);
+    assert.equal(ATTEMPTS_PER_ADDRESS, 300);
+  });
+
+  it("lets 30 guesses at one account through and refuses the 31st with 429 and Retry-After", () => {
     const throttle = authThrottle();
-    for (let i = 0; i < LIMIT; i++) assert.equal(run(throttle, login(`user${i}@howard.edu`)).passedOn, true, `attempt ${i + 1}`);
-    const refused = run(throttle, login("someone-new@howard.edu"));
+    for (let i = 0; i < LIMIT; i++) assert.equal(run(throttle, login("target@howard.edu")).passedOn, true, `attempt ${i + 1}`);
+    const refused = run(throttle, login("target@howard.edu"));
     assert.equal(refused.passedOn, false);
     assert.equal(refused.status, 429);
     assert.equal(refused.headers["Retry-After"], "900");
@@ -52,10 +57,24 @@ describe("authThrottle", () => {
     assert.equal(run(throttle, login("TARGET@HOWARD.EDU", "10.0.5.1")).status, 429);
   });
 
+  it("lets a whole class share one address, then limits the address at 300", () => {
+    const throttle = authThrottle();
+    for (let i = 0; i < ATTEMPTS_PER_ADDRESS; i++) assert.equal(run(throttle, login(`classmate${i}@howard.edu`)).passedOn, true, `classmate ${i + 1}`);
+    assert.equal(run(throttle, login("one-more@howard.edu")).status, 429);
+    assert.equal(run(throttle, login("elsewhere@howard.edu", "10.9.9.9")).passedOn, true, "another address is unaffected");
+  });
+
+  it("takes a lower per-address limit when one is given", () => {
+    const throttle = authThrottle(2);
+    assert.equal(run(throttle, login("a@howard.edu")).passedOn, true);
+    assert.equal(run(throttle, login("b@howard.edu")).passedOn, true);
+    assert.equal(run(throttle, login("c@howard.edu")).status, 429);
+  });
+
   it("counts sign-up attempts the same way as sign-in attempts", () => {
     const throttle = authThrottle();
-    for (let i = 0; i < LIMIT; i++) run(throttle, { method: "POST", path: "/register", body: { email: `new${i}@howard.edu` } });
-    assert.equal(run(throttle, login("other@howard.edu")).status, 429);
+    for (let i = 0; i < LIMIT; i++) run(throttle, { method: "POST", path: "/register", ip: `10.0.6.${i}`, body: { email: "new@howard.edu" } });
+    assert.equal(run(throttle, login("new@howard.edu", "10.0.7.1")).status, 429);
   });
 
   it("does not count or block logout, session checks, or other methods", () => {
