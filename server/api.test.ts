@@ -490,6 +490,45 @@ describe("PostgreSQL bookmark API", () => {
     const kept = (await pool.query("SELECT organization_name, organization_id FROM api_org_verification_decisions WHERE organization_name = 'Second Club'")).rows;
     assert.deepEqual(kept, [{ organization_name: "Second Club", organization_id: null }]);
   });
+
+  it("answers malformed requests with clear errors and limits sign-in attempts through the real server", async () => {
+    // A fresh server starts this test with its own sign-in counter, so earlier tests cannot trip the limit.
+    await stop();
+    await start();
+    const { cookie } = await register("errors@howard.edu");
+
+    const unknown = await request("/no-such-route", cookie);
+    assert.equal(unknown.status, 404);
+    assert.deepEqual(await unknown.json(), { error: "Endpoint not found." });
+    // The sign-in check runs before the 404, so a signed-out caller cannot probe which paths exist.
+    assert.equal((await request("/no-such-route")).status, 401);
+
+    const badJson = await fetch(`${base}/api/events`, {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: origin, Cookie: cookie }, body: "{not json",
+    });
+    assert.equal(badJson.status, 400);
+    assert.deepEqual(await badJson.json(), { error: "Invalid JSON." });
+
+    const huge = await request("/events", cookie, "POST", { ...eventBody(), image: `data:image/png;base64,${"A".repeat(13 * 1024 * 1024)}` });
+    assert.equal(huge.status, 413);
+    assert.deepEqual(await huge.json(), { error: "Image is too large." });
+
+    // 30 wrong guesses at one account are answered normally; after that even the right password is refused,
+    // because the limiter runs before the password is checked.
+    await stop();
+    await start();
+    for (let i = 0; i < 30; i++) {
+      const attempt = await request("/auth/login", "", "POST", { email: "errors@howard.edu", password: `WrongPassword${i}` });
+      assert.equal(attempt.status, 401, `attempt ${i + 1}`);
+    }
+    const blocked = await request("/auth/login", "", "POST", { email: "errors@howard.edu", password: "GoodPassword123" });
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.headers.get("retry-after"), "900");
+    // Leave a fresh counter behind for any test added after this one.
+    await stop();
+    await start();
+  });
+
   it("limits sign-in attempts strictly per email, loosely per address, and trusts X-Forwarded-For only when told to", async () => {
     // Each scenario gets its own app, so its counters start empty and other tests are unaffected.
     const listen = async (extra: { trustProxyHops?: number; attemptsPerAddress?: number }) => {
