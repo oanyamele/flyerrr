@@ -11,9 +11,10 @@ import { getDatabase } from "@/data/appDatabase";
 import type { AttendanceRecord } from "@/data/attendanceStore";
 import { buildCampusInvolvement, emptyResume, loadResume, RESUME_STORAGE_KEY, saveResume } from "@/data/resumeStore";
 import { AUTH_STORAGE_KEY } from "@/services/authService";
+import { STORAGE_KEYS } from "@/lib/storage";
 import ResumeBuilder from "@/pages/ResumeBuilder";
 
-const DB_KEY = "flyer_db_v1";
+const DB_KEY = STORAGE_KEYS.database;
 const student = { isLoggedIn: true, role: "student", userName: "Campus Student", email: "student@howard.edu", userId: "user-student-1" };
 
 const record = (overrides: Partial<AttendanceRecord>): AttendanceRecord => ({

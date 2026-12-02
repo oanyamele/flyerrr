@@ -5,6 +5,7 @@
  */
 import type { AttendanceRecord } from "@/data/attendanceStore";
 import { DataAccessError } from "@/data/repository";
+import { readStringOrThrow, STORAGE_KEYS, writeString } from "@/lib/storage";
 
 export interface ResumeData {
   university: string;
@@ -16,8 +17,8 @@ export interface ResumeData {
   skills: string;
 }
 
-/** Follows the flyerrr_<name>_v<version> convention from F5.4 (#28). */
-export const RESUME_STORAGE_KEY = "flyerrr_resume_v1";
+/** Registered in src/lib/storage.ts with the other keys (F5.4, #28). */
+export const RESUME_STORAGE_KEY = STORAGE_KEYS.resume;
 
 export const emptyResume = (): ResumeData => ({
   university: "",
@@ -41,7 +42,7 @@ const isResume = (value: unknown): value is ResumeData =>
 const readAll = (): Record<string, ResumeData> => {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(localStorage.getItem(RESUME_STORAGE_KEY) ?? "{}");
+    parsed = JSON.parse(readStringOrThrow(RESUME_STORAGE_KEY) ?? "{}");
   } catch {
     throw new DataAccessError("We couldn't load your resume.");
   }
@@ -60,7 +61,7 @@ export const loadResume = async (userId: string | null): Promise<ResumeData> => 
 export const saveResume = async (userId: string | null, resume: ResumeData): Promise<void> => {
   if (!userId) throw new Error("Sign in to save your resume.");
   const trimmed = Object.fromEntries(FIELDS.map((field) => [field, resume[field].trim()])) as unknown as ResumeData;
-  localStorage.setItem(RESUME_STORAGE_KEY, JSON.stringify({ ...readAll(), [userId]: trimmed }));
+  writeString(RESUME_STORAGE_KEY, JSON.stringify({ ...readAll(), [userId]: trimmed }));
 };
 
 /** One line per attended event, newest first, e.g. "24-Hour Hackathon · CS Society, Sep 2025". */
