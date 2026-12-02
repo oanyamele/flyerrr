@@ -20,6 +20,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import TapIn from "@/pages/TapIn";
+import { STORAGE_KEYS } from "@/lib/storage";
 
 const { apiRequest: request, ApiError } = httpMocks;
 
@@ -69,7 +70,7 @@ describe("check-in through the server", () => {
     expect(await screen.findByRole("list", { name: "Checked-in attendees" })).toHaveTextContent("Maya Student");
     expect(screen.getByLabelText("Scanned QR payload")).toHaveValue("");
     // Nothing is written to the browser's own attendance store in server mode.
-    const stored = localStorage.getItem("flyer_db_v1");
+    const stored = localStorage.getItem(STORAGE_KEYS.database);
     expect(stored === null || (JSON.parse(stored) as { attendance: unknown[] }).attendance.length === 0).toBe(true);
 
     fireEvent.change(screen.getByLabelText("Scanned QR payload"), { target: { value: "replayed.code" } });
