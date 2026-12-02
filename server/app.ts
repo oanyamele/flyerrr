@@ -18,7 +18,7 @@ import { registerOrganizationRoutes } from "./routes/organizations";
 // Builds the API. Each feature's routes live in server/routes/; this file only decides the
 // order requests pass through. That order is part of the security model, so keep it:
 //   1. security headers and the cross-origin write check (every request)
-//   2. the sign-in attempt limiter (POST /api/auth/login and /register)
+//   2. the sign-in attempt limiter (POST /api/auth/login and /register; 300 per address, 30 per email)
 //   3. public routes: health and auth
 //   4. requireUser: every route registered after this needs a valid session
 //   5. feature routes, then the /api 404, then the error handler
@@ -41,9 +41,10 @@ export const createApi = async (pool: Pool, options: ApiOptions) => {
   const permissions = createPermissions(context);
 
   app.disable("x-powered-by");
+  if (options.trustProxyHops) app.set("trust proxy", options.trustProxyHops);
   app.use(express.json({ limit: "12mb" }));
   app.use(securityHeaders(options.origin));
-  app.use("/api/auth", authThrottle());
+  app.use("/api/auth", authThrottle(options.attemptsPerAddress));
 
   registerAuthRoutes(app, context, sessions, dummyHash);
   app.use("/api", sessions.requireUser);

@@ -60,6 +60,16 @@ deploy the version that needs it: open the service in Render, choose **Environme
 variable and save. Deploying first fails the health check, and Render keeps the previous
 version running.
 
+### Optional: `TRUST_PROXY_HOPS`
+
+Render reaches the service through its own proxies, so without this setting every request
+appears to come from a Render address. The sign-in limiter allows 300 attempts per address and
+30 per email every 15 minutes, so a shared address does not lock out a class, and each account
+is still protected. To count each student's own address instead, set `TRUST_PROXY_HOPS` to the
+number of proxies in front of the service. Render does not document that number, so measure it
+before setting it: a value that is too high lets a client fake its address with an
+`X-Forwarded-For` header. Leave it unset (the default, 0) if you are unsure.
+
 ## 3. Create the first officer
 
 Registration only creates students. Officers are created from your own computer against the
