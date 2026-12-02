@@ -13,6 +13,10 @@ import CheckInQr from "@/components/CheckInQr";
 import { useAuth } from "@/contexts/AuthContext";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { isRsvped, issueDynamicCheckInToken, secondsRemaining, toggleRsvp } from "@/data/checkInStore";
+import { requestCheckInCode } from "@/services/checkInApi";
+import { ApiError, useHttpBackend } from "@/services/httpApi";
+
+const QR_REFRESH_MS = 20_000;
 
 const EventDetail = () => {
   const { id } = useParams();
@@ -26,6 +30,7 @@ const EventDetail = () => {
   const [token, setToken] = useState("");
   const [expiresAt, setExpiresAt] = useState(0);
   const [tick, setTick] = useState(0);
+  const [codeError, setCodeError] = useState("");
   const { isFollowing, toggleFollow } = useFollow();
 
   useEffect(() => {
@@ -35,18 +40,30 @@ const EventDetail = () => {
   useEffect(() => {
     const userId = auth.userId;
     if (!qrOpen || !userId || !eventId) return;
+    let active = true;
 
-    const refreshToken = () => {
-      const issued = issueDynamicCheckInToken(eventId, userId);
-      setToken(issued.token);
-      setExpiresAt(issued.expiresAt);
+    // In server mode the code must come from the server, which signs it and lets it work once.
+    // A code made in this browser would be refused when an officer on another device submits it.
+    const refreshToken = async () => {
+      try {
+        const issued = useHttpBackend
+          ? await requestCheckInCode(eventId)
+          : issueDynamicCheckInToken(eventId, userId);
+        if (!active) return;
+        setToken(issued.token);
+        setExpiresAt(Math.min(issued.expiresAt, Date.now() + QR_REFRESH_MS));
+        setCodeError("");
+      } catch (error) {
+        if (active) setCodeError(error instanceof ApiError ? error.message : "Couldn't get a check-in code. Check your connection.");
+      }
     };
 
-    refreshToken();
-    const refreshInterval = window.setInterval(refreshToken, 20_000);
+    void refreshToken();
+    const refreshInterval = window.setInterval(() => void refreshToken(), QR_REFRESH_MS);
     const secondTick = window.setInterval(() => setTick((current) => current + 1), 1_000);
 
     return () => {
+      active = false;
       window.clearInterval(refreshInterval);
       window.clearInterval(secondTick);
     };
@@ -215,7 +232,7 @@ const EventDetail = () => {
               onClick={() => setQrOpen(true)}
             >
               <QrCode className="mr-2 h-4 w-4" />
-              Show QR Backup Check-In
+              Show Check-In QR
             </Button>
           )}
         </div>
@@ -224,12 +241,13 @@ const EventDetail = () => {
       <Dialog open={qrOpen} onOpenChange={setQrOpen}>
         <DialogContent className="max-w-sm rounded-[12px] border border-border bg-card p-5">
           <DialogHeader>
-            <DialogTitle className="text-[15px] font-medium">Backup QR Check-In</DialogTitle>
+            <DialogTitle className="text-[15px] font-medium">Check-In QR</DialogTitle>
             <DialogDescription className="text-xs">
               This code refreshes every 20 seconds. Screenshots will not validate.
             </DialogDescription>
           </DialogHeader>
           <CheckInQr token={token} eventTitle={event.title} countdown={countdown} />
+          {codeError && <p role="alert" className="text-xs text-destructive">{codeError}</p>}
         </DialogContent>
       </Dialog>
 
