@@ -575,4 +575,33 @@ describe("PostgreSQL bookmark API", () => {
     assert.equal((await direct.attempt("c3@howard.edu", "203.0.113.3")).status, 429);
     await direct.close();
   });
+
+  // Lab 12 benchmark: the size and speed of the feed and the saved list when officers upload photos.
+  // It prints its numbers (look for "lab12" in the CI log) so the same test measures before and after a change.
+  it("benchmarks the event feed and saved list with ten 1 MB uploaded flyers", async t => {
+    const officer = await register("bench-officer@howard.edu");
+    await pool.query("UPDATE api_users SET role='org_officer' WHERE id=$1", [officer.user.userId]);
+    const photo = `data:image/png;base64,${"A".repeat(1024 * 1024)}`;
+    for (let i = 0; i < 10; i++) {
+      const created = await request("/events", officer.cookie, "POST", { ...eventBody(), title: `Benchmark flyer ${i}`, image: photo });
+      assert.equal(created.status, 201);
+      const { id } = eventSchema.parse(await created.json());
+      assert.equal((await request(`/bookmarks/${id}`, officer.cookie, "PUT")).status, 204);
+    }
+    const measure = async (path: string) => {
+      const runs: { ms: number; bytes: number }[] = [];
+      for (let i = 0; i < 5; i++) {
+        const started = performance.now();
+        const response = await request(path, officer.cookie);
+        const body = await response.text();
+        runs.push({ ms: performance.now() - started, bytes: Buffer.byteLength(body) });
+        assert.equal(response.status, 200);
+      }
+      const ms = runs.map(run => run.ms).sort((a, b) => a - b)[2];
+      t.diagnostic(`lab12 GET /api${path}: ${runs[0].bytes} bytes, median ${ms.toFixed(1)} ms over 5 requests`);
+      return runs[0].bytes;
+    };
+    await measure("/events");
+    await measure("/bookmarks");
+  });
 });
