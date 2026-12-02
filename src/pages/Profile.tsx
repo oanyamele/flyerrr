@@ -3,30 +3,31 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import BottomNav from "@/components/BottomNav";
 import { useAuth } from "@/contexts/AuthContext";
+import { useFollow } from "@/contexts/FollowContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useAsyncData } from "@/hooks/useAsyncData";
+import { fetchUserStats } from "@/data/repository";
+import { ErrorState, StatGridSkeleton } from "@/components/states/DataStates";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
-import { useAsyncData } from "@/hooks/useAsyncData";
-import { useFollow } from "@/contexts/FollowContext";
-import { fetchUserStats } from "@/data/repository";
 
 const Profile = () => {
   const { auth, logout } = useAuth();
+  const { followedOrgIds } = useFollow();
   const { toast } = useToast();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
-  const { followedOrgIds } = useFollow();
-  // Real numbers from the person's check-ins (the server's in server mode), not placeholders.
   const userId = auth.userId ?? null;
-  const statsQuery = useAsyncData(() => fetchUserStats(userId), [userId]);
-  const show = (value: (s: NonNullable<typeof statsQuery.data>) => string) =>
-    statsQuery.status === "success" ? value(statsQuery.data) : statsQuery.status === "loading" ? "…" : "—";
-  const stats = [
-    { icon: Calendar, label: "Events Attended", value: show((s) => String(s.eventsAttended)), color: "text-primary" },
-    { icon: Trophy, label: "Points Earned", value: show((s) => String(s.points)), color: "text-warning" },
-    { icon: Star, label: "Orgs Following", value: String(followedOrgIds.length), color: "text-accent" },
-    { icon: TrendingUp, label: "Streak", value: show((s) => String(s.distinctWeeks)), color: "text-success" },
-  ];
+  const query = useAsyncData(() => fetchUserStats(userId), [userId]);
+  const statRows =
+    query.status === "success"
+      ? [
+          { icon: Calendar, label: "Events Attended", value: String(query.data.eventsAttended), color: "text-primary" },
+          { icon: Trophy, label: "Points Earned", value: String(query.data.points), color: "text-warning" },
+          { icon: Star, label: "Orgs Following", value: String(followedOrgIds.length), color: "text-accent" },
+          { icon: TrendingUp, label: "Streak", value: String(query.data.distinctWeeks), color: "text-success" },
+        ]
+      : [];
   const menuItems = [
     { label: "My Attendance History", path: "/attendance-history" },
     { label: "Rewards & Perks", path: "/rewards" },
@@ -96,7 +97,13 @@ const Profile = () => {
 
       {/* Stats Grid */}
       <div className="grid grid-cols-2 gap-3 px-5 mb-5">
-        {stats.map((s) => (
+        {query.status === "loading" && <StatGridSkeleton count={4} />}
+        {query.status === "error" && (
+          <div className="col-span-2">
+            <ErrorState description="We couldn't load your stats." onRetry={query.retry} />
+          </div>
+        )}
+        {statRows.map((s) => (
           <div key={s.label} className="p-4 rounded-2xl bg-card border border-border">
             <s.icon aria-hidden="true" className={`w-5 h-5 ${s.color} mb-2`} />
             <p className="text-xl font-bold text-foreground">{s.value}</p>

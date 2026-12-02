@@ -13,10 +13,12 @@ const AttendanceReports = () => {
   const { attendance } = useRepositories();
   // Server mode reads every check-in at events this officer manages from the server. Offline mode
   // keeps reading the browser's records through the repository layer.
+  // async, so a read that throws (for example, blocked storage) becomes the error state
+  // instead of escaping useAsyncData and breaking the page.
   const query = useAsyncData(
-    () => useHttpBackend
+    async () => useHttpBackend
       ? fetchAttendanceReport()
-      : Promise.resolve({ records: attendance.listAttendance(), summary: attendance.summarizeAttendance() }),
+      : { records: attendance.listAttendance(), summary: attendance.summarizeAttendance() },
     [attendance],
   );
   const records = query.data?.records ?? [];

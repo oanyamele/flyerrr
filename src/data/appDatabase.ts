@@ -1,4 +1,4 @@
-import { attendanceRecords, type AttendanceRecord } from "@/data/attendanceStore";
+import type { AttendanceRecord } from "@/data/attendanceStore";
 import { mockEvents, mockOrgs, type CampusEvent, type EventCategory, type OrgProfile } from "@/data/mockEvents";
 import { STORAGE_KEYS } from "@/lib/storage";
 
@@ -125,7 +125,7 @@ const defaultDatabase = (): AppDatabase => ({
     },
   ],
   events: mockEvents.map(toSeedEvent),
-  attendance: attendanceRecords,
+  attendance: [],
   verifications: [
     {
       id: "verification-1",
