@@ -14,6 +14,7 @@ export const STORAGE_KEYS = {
   reminders: "flyerrr_reminders_v1",
   checkInTokens: "flyerrr_checkin_tokens_v1",
   bookmarks: "flyerrr_bookmarks_v1",
+  resume: "flyerrr_resume_v1",
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
