@@ -8,8 +8,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { authenticateUser, createUser, getDatabase } from "@/data/appDatabase";
 import { AUTH_STORAGE_KEY } from "@/services/authService";
+import { STORAGE_KEYS } from "@/lib/storage";
 
-const DB_KEY = "flyer_db_v1";
+const DB_KEY = STORAGE_KEYS.database;
 // Same seed password the existing fixtures use; it only lives in test code.
 const SEED_PASSWORD = "password123";
 const storedDb = () => localStorage.getItem(DB_KEY) ?? "";
