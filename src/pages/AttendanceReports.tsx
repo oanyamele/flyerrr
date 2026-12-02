@@ -1,17 +1,31 @@
-import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, CalendarDays, Database, Download, Users } from "lucide-react";
+import { ArrowLeft, CalendarDays, ClipboardList, Database, Download, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { attendanceRecords, buildAttendanceCsv, getAttendanceSummary } from "@/data/attendanceStore";
+import { EmptyState, ErrorState, ListSkeleton } from "@/components/states/DataStates";
+import { buildAttendanceCsv } from "@/data/attendanceStore";
+import { fetchAttendanceReport } from "@/data/repository";
+import { useAsyncData } from "@/hooks/useAsyncData";
+import { useRepositories } from "@/repositories/useRepositories";
+import { useHttpBackend } from "@/services/httpApi";
 
 const AttendanceReports = () => {
   const navigate = useNavigate();
-  const summary = useMemo(() => getAttendanceSummary(attendanceRecords), []);
-  const totalCheckIns = attendanceRecords.length;
+  const { attendance } = useRepositories();
+  // Server mode reads every check-in at events this officer manages from the server. Offline mode
+  // keeps reading the browser's records through the repository layer.
+  const query = useAsyncData(
+    () => useHttpBackend
+      ? fetchAttendanceReport()
+      : Promise.resolve({ records: attendance.listAttendance(), summary: attendance.summarizeAttendance() }),
+    [attendance],
+  );
+  const records = query.data?.records ?? [];
+  const summary = query.data?.summary ?? [];
+  const totalCheckIns = records.length;
   const totalEvents = summary.length;
 
   const downloadCsv = () => {
-    const csv = buildAttendanceCsv(attendanceRecords);
+    const csv = buildAttendanceCsv(records);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -40,6 +54,19 @@ const AttendanceReports = () => {
       </header>
 
       <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-4 sm:px-6">
+        {query.status === "loading" && <ListSkeleton rows={4} thumb={false} />}
+        {query.status === "error" && (
+          <ErrorState description="We couldn't load the attendance report." onRetry={query.retry} />
+        )}
+        {query.status === "success" && records.length === 0 && (
+          <EmptyState
+            icon={ClipboardList}
+            title="No check-ins yet."
+            description="When students check in to events you manage, they will appear here and in the CSV export."
+          />
+        )}
+        {query.status === "success" && records.length > 0 && (
+        <>
         <section className="grid grid-cols-2 gap-3">
           <article className="rounded-2xl border border-border bg-card p-4">
             <Users className="mb-2 h-4 w-4 text-primary" />
@@ -95,6 +122,8 @@ const AttendanceReports = () => {
             </article>
           ))}
         </section>
+        </>
+        )}
       </main>
     </div>
   );

@@ -6,19 +6,27 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
-
-const stats = [
-  { icon: Calendar, label: "Events Attended", value: "23", color: "text-primary" },
-  { icon: Trophy, label: "Points Earned", value: "450", color: "text-warning" },
-  { icon: Star, label: "Orgs Following", value: "8", color: "text-accent" },
-  { icon: TrendingUp, label: "Streak", value: "5 weeks", color: "text-success" },
-];
+import { useAsyncData } from "@/hooks/useAsyncData";
+import { useFollow } from "@/contexts/FollowContext";
+import { fetchUserStats } from "@/data/repository";
 
 const Profile = () => {
   const { auth, logout } = useAuth();
   const { toast } = useToast();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const { followedOrgIds } = useFollow();
+  // Real numbers from the person's check-ins (the server's in server mode), not placeholders.
+  const userId = auth.userId ?? null;
+  const statsQuery = useAsyncData(() => fetchUserStats(userId), [userId]);
+  const show = (value: (s: NonNullable<typeof statsQuery.data>) => string) =>
+    statsQuery.status === "success" ? value(statsQuery.data) : statsQuery.status === "loading" ? "…" : "—";
+  const stats = [
+    { icon: Calendar, label: "Events Attended", value: show((s) => String(s.eventsAttended)), color: "text-primary" },
+    { icon: Trophy, label: "Points Earned", value: show((s) => String(s.points)), color: "text-warning" },
+    { icon: Star, label: "Orgs Following", value: String(followedOrgIds.length), color: "text-accent" },
+    { icon: TrendingUp, label: "Streak", value: show((s) => String(s.distinctWeeks)), color: "text-success" },
+  ];
   const menuItems = [
     { label: "My Attendance History", path: "/attendance-history" },
     { label: "Rewards & Perks", path: "/rewards" },
