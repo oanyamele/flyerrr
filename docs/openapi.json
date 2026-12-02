@@ -685,6 +685,93 @@
         }
       }
     },
+    "/api/events/{id}/image": {
+      "get": {
+        "summary": "Read an event's uploaded photo",
+        "operationId": "getEventImage",
+        "tags": [
+          "Events"
+        ],
+        "description": "Needs a signed-in session. Returns the photo uploaded with the event as raw bytes. Event responses link here instead of carrying the photo inline. The response may be cached privately for a year (`Cache-Control: private, max-age=31536000, immutable`), because the link's `v` query value changes whenever the photo does; `v` is otherwise ignored.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Event id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The photo.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A malformed UUID in the path.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such event, or its image is a URL rather than an uploaded photo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Nothing about the failure is exposed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/events/{id}/editors": {
       "get": {
         "summary": "List an event's invited editors",
@@ -2888,7 +2975,8 @@
             }
           },
           "image": {
-            "type": "string"
+            "type": "string",
+            "description": "An https URL or site-relative path. An uploaded photo is sent as a link to `/api/events/{id}/image?v=<hash>`, never inline; the hash changes when the photo does. Sending that link back unchanged in an edit keeps the photo."
           },
           "org": {
             "$ref": "#/components/schemas/OrgProfile"

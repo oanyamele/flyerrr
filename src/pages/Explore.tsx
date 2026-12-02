@@ -93,7 +93,7 @@ const Explore = () => {
               onClick={() => navigate(`/event/${e.id}`)}
               className="w-full flex items-center gap-3 p-3 rounded-xl bg-card border border-border text-left tap-highlight-none"
             >
-              <img src={e.image} alt={e.title} className="w-14 h-14 rounded-xl object-cover" />
+              <img src={e.image} alt={e.title} loading="lazy" decoding="async" className="w-14 h-14 rounded-xl object-cover" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-foreground truncate">{e.title}</p>
                 <p className="text-xs text-muted-foreground">{e.org.name} · {e.date}</p>
@@ -148,7 +148,7 @@ const Explore = () => {
                   onClick={() => navigate(`/event/${e.id}`)}
                   className="w-full flex items-center gap-3 p-3 rounded-xl bg-card border border-border text-left tap-highlight-none"
                 >
-                  <img src={e.image} alt={e.title} className="w-14 h-14 rounded-xl object-cover" />
+                  <img src={e.image} alt={e.title} loading="lazy" decoding="async" className="w-14 h-14 rounded-xl object-cover" />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-foreground truncate">{e.title}</p>
                     <p className="text-xs text-muted-foreground">{e.org.name} · {e.date}</p>

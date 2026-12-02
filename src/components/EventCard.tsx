@@ -55,6 +55,8 @@ const EventCard = ({ event, onOpenDetail }: EventCardProps) => {
         <img
           src={event.image}
           alt={event.title}
+          loading="lazy"
+          decoding="async"
           className="h-full w-full object-contain"
         />
 

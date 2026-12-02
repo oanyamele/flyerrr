@@ -41,7 +41,7 @@ const Saved = () => {
                 className="w-full flex items-center gap-3 p-3 rounded-2xl bg-card border border-border text-left tap-highlight-none"
               >
                 <button type="button" onClick={() => navigate(`/event/${e.id}`)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                <img src={e.image} alt={e.title} className="w-16 h-16 rounded-xl object-cover" />
+                <img src={e.image} alt={e.title} loading="lazy" decoding="async" className="w-16 h-16 rounded-xl object-cover" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-foreground truncate">{e.title}</p>
                   <p className="text-xs text-muted-foreground">{e.org.name}</p>

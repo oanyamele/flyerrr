@@ -575,4 +575,79 @@ describe("PostgreSQL bookmark API", () => {
     assert.equal((await direct.attempt("c3@howard.edu", "203.0.113.3")).status, 429);
     await direct.close();
   });
+
+  // Lab 12 benchmark: the size and speed of the feed and the saved list when officers upload photos.
+  // It prints its numbers (look for "lab12" in the CI log) so the same test measures before and after a change.
+  it("benchmarks the event feed and saved list with ten 1 MB uploaded flyers", async t => {
+    const officer = await register("bench-officer@howard.edu");
+    await pool.query("UPDATE api_users SET role='org_officer' WHERE id=$1", [officer.user.userId]);
+    const photo = `data:image/png;base64,${"A".repeat(1024 * 1024)}`;
+    for (let i = 0; i < 10; i++) {
+      const created = await request("/events", officer.cookie, "POST", { ...eventBody(), title: `Benchmark flyer ${i}`, image: photo });
+      assert.equal(created.status, 201);
+      const { id } = eventSchema.parse(await created.json());
+      assert.equal((await request(`/bookmarks/${id}`, officer.cookie, "PUT")).status, 204);
+    }
+    const measure = async (path: string) => {
+      const runs: { ms: number; bytes: number }[] = [];
+      for (let i = 0; i < 5; i++) {
+        const started = performance.now();
+        const response = await request(path, officer.cookie);
+        const body = await response.text();
+        runs.push({ ms: performance.now() - started, bytes: Buffer.byteLength(body) });
+        assert.equal(response.status, 200);
+      }
+      const ms = runs.map(run => run.ms).sort((a, b) => a - b)[2];
+      t.diagnostic(`lab12 GET /api${path}: ${runs[0].bytes} bytes, median ${ms.toFixed(1)} ms over 5 requests`);
+      return runs[0].bytes;
+    };
+    // Ten photos are over 10 MB of base64. Links to them keep both lists far below that.
+    assert.ok(await measure("/events") < 100_000, "the feed still carries the photos inline");
+    assert.ok(await measure("/bookmarks") < 100_000, "the saved list still carries the photos inline");
+  });
+
+  it("sends uploaded photos as cacheable links, serves the bytes, and keeps the photo on an unchanged edit", async () => {
+    const officer = await register("photo-officer@howard.edu");
+    const student = await register("photo-student@howard.edu");
+    await pool.query("UPDATE api_users SET role='org_officer' WHERE id=$1", [officer.user.userId]);
+    const bytes = Buffer.from("not really a jpeg, but the server only passes bytes through");
+    const photo = `data:image/jpeg;base64,${bytes.toString("base64")}`;
+    const linkSchema = z.object({ id: z.string(), image: z.string() });
+
+    const created = await request("/events", officer.cookie, "POST", { ...eventBody(), title: "Photo flyer", image: photo });
+    assert.equal(created.status, 201);
+    const event = linkSchema.parse(await created.json());
+    assert.match(event.image, new RegExp(`^/api/events/${event.id}/image\\?v=[0-9a-f]{12}$`));
+    // The feed, the event itself and the saved list all carry the same link, never the photo.
+    const inFeed = z.array(linkSchema).parse(await (await request("/events", student.cookie)).json()).find(e => e.id === event.id);
+    assert.equal(inFeed?.image, event.image);
+    assert.equal(linkSchema.parse(await (await request(`/events/${event.id}`, student.cookie)).json()).image, event.image);
+    assert.equal((await request(`/bookmarks/${event.id}`, student.cookie, "PUT")).status, 204);
+    assert.equal(z.array(linkSchema).parse(await (await request("/bookmarks", student.cookie)).json())[0].image, event.image);
+
+    // The link returns the original bytes, typed, cacheable only by the viewer's own browser.
+    const served = await fetch(`${base}${event.image}`, { headers: { Cookie: student.cookie } });
+    assert.equal(served.status, 200);
+    assert.equal(served.headers.get("content-type"), "image/jpeg");
+    assert.equal(served.headers.get("cache-control"), "private, max-age=31536000, immutable");
+    assert.equal(served.headers.get("x-content-type-options"), "nosniff");
+    assert.deepEqual(Buffer.from(await served.arrayBuffer()), bytes);
+    // Like every /api route it needs a session, and only stored uploads are served.
+    assert.equal((await fetch(`${base}${event.image}`)).status, 401);
+    assert.equal((await request(`/events/${randomUUID()}/image`, student.cookie)).status, 404);
+    assert.equal((await request("/events/not-a-uuid/image", student.cookie)).status, 400);
+    const linked = linkSchema.parse(await (await request("/events", officer.cookie, "POST", eventBody())).json());
+    assert.equal(linked.image, "/placeholder.svg");
+    assert.equal((await request(`/events/${linked.id}/image`, student.cookie)).status, 404);
+
+    // Editing with the link it was given keeps the photo; a new photo replaces it and changes the link.
+    const unchanged = await request(`/events/${event.id}`, officer.cookie, "PUT", { ...eventBody(), title: "Renamed photo flyer", image: event.image });
+    assert.equal(unchanged.status, 200);
+    assert.equal(linkSchema.parse(await unchanged.json()).image, event.image);
+    assert.equal((await pool.query("SELECT payload->>'image' AS image FROM api_events WHERE id=$1", [event.id])).rows[0].image, photo);
+    const replaced = await request(`/events/${event.id}`, officer.cookie, "PUT", { ...eventBody(), image: "data:image/png;base64,AAAA" });
+    const replacedLink = linkSchema.parse(await replaced.json()).image;
+    assert.notEqual(replacedLink, event.image);
+    assert.equal((await fetch(`${base}${replacedLink}`, { headers: { Cookie: student.cookie } })).headers.get("content-type"), "image/png");
+  });
 });

@@ -18,6 +18,19 @@ export const registerEventRoutes = (app: Express, { pool }: ApiContext, { eventA
     if (!result.rows[0]) return void res.status(404).json({ error: "Event not found." });
     res.json(result.rows[0].event);
   });
+  // The uploaded photo behind the link that event responses carry (see eventSelect in queries.ts).
+  // The link's ?v= hash changes with the photo, so the browser may keep it for a year. "private" keeps it
+  // out of shared caches, because like every /api route it needs a signed-in session.
+  app.get("/api/events/:id/image", async (req, res) => {
+    const id = idSchema.parse(req.params.id);
+    const result = await pool.query<{ image: string | null }>("SELECT payload->>'image' AS image FROM api_events WHERE id=$1", [id]);
+    const image = result.rows[0]?.image ?? "";
+    const comma = image.indexOf(",");
+    const type = /^data:(image\/(?:png|jpeg|webp));base64$/.exec(image.slice(0, Math.max(comma, 0)))?.[1];
+    if (!type) return void res.status(404).json({ error: "Image not found." });
+    res.set("Cache-Control", "private, max-age=31536000, immutable");
+    res.type(type).send(Buffer.from(image.slice(comma + 1), "base64"));
+  });
   app.post("/api/events", async (req, res) => {
     const user: User = res.locals.user;
     if (user.role !== "org_officer") return void res.status(403).json({ error: "Only an organization officer can publish events." });
@@ -46,7 +59,11 @@ export const registerEventRoutes = (app: Express, { pool }: ApiContext, { eventA
     const { input, startsAt } = parseEventForm(body);
     if (new Date(startsAt).getTime() <= Date.now()) return void res.status(400).json({ error: "Event date and time must be in the future." });
     const image = imageSchema.parse(body.image);
-    const updated = await pool.query("UPDATE api_events SET starts_at=$2, payload = payload || $3::jsonb WHERE id=$1", [id, startsAt, JSON.stringify(eventFields(input, image))]);
+    const fields: Partial<ReturnType<typeof eventFields>> = eventFields(input, image);
+    // An unchanged edit form sends back the link it was given for this event's own photo. Keep the stored photo
+    // instead of replacing it with a link to itself.
+    if (image.startsWith(`/api/events/${id}/image`)) delete fields.image;
+    const updated = await pool.query("UPDATE api_events SET starts_at=$2, payload = payload || $3::jsonb WHERE id=$1", [id, startsAt, JSON.stringify(fields)]);
     if (!updated.rowCount) return void res.status(404).json({ error: "Event not found." });
     const result = await pool.query(`${eventSelect} WHERE e.id=$2`, [user.id, id]);
     res.json(result.rows[0].event);
