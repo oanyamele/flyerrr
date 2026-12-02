@@ -3,7 +3,7 @@
   "info": {
     "title": "Flyerrr API",
     "version": "1.0.0",
-    "description": "HTTP API for accounts, events, organizations and bookmarks. This file is the contract: `server/openapi.test.ts` fails when a route in `server/app.ts` is missing from it, or documented here but not served.\n\nEvery route except `/api/health` and `/api/auth/*` needs the session cookie. Every write (anything but GET, HEAD and OPTIONS) must send an `Origin` header matching the server's `APP_ORIGIN`, or it gets 403. Unknown `/api` paths return 404 with `{ \"error\": \"Endpoint not found.\" }`. A request body over 12 MB returns 413; invalid JSON returns 400."
+    "description": "HTTP API for accounts, events, organizations and bookmarks. This file is the contract: `server/openapi.test.ts` fails when a route in `server/routes/` is missing from it, or documented here but not served.\n\nEvery route except `/api/health` and `/api/auth/*` needs the session cookie. Every write (anything but GET, HEAD and OPTIONS) must send an `Origin` header matching the server's `APP_ORIGIN`, or it gets 403. Unknown `/api` paths return 404 with `{ \"error\": \"Endpoint not found.\" }`. A request body over 12 MB returns 413; invalid JSON returns 400."
   },
   "servers": [
     {
@@ -2340,6 +2340,96 @@
           }
         }
       }
+    },
+    "/api/me/attendance": {
+      "get": {
+        "summary": "List my check-ins",
+        "operationId": "listMyAttendance",
+        "tags": [
+          "Check-in"
+        ],
+        "description": "The signed-in person's own check-ins, newest first, with the points each earned.",
+        "responses": {
+          "200": {
+            "description": "My check-ins, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserAttendanceRecord"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Nothing about the failure is exposed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/attendance": {
+      "get": {
+        "summary": "List check-ins at events I manage",
+        "operationId": "listManagedAttendance",
+        "tags": [
+          "Check-in"
+        ],
+        "description": "Every check-in at events the caller created, was invited to edit, or whose organization they lead, newest first. Empty for anyone who manages no events.",
+        "responses": {
+          "200": {
+            "description": "Check-ins, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserAttendanceRecord"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error. Nothing about the failure is exposed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3073,6 +3163,61 @@
           "decidedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "UserAttendanceRecord": {
+        "type": "object",
+        "description": "One check-in with its event, organization, attendee and the points it earned. Points are the event's checkInPoints when that is a whole number, otherwise 10.",
+        "required": [
+          "id",
+          "eventId",
+          "eventTitle",
+          "orgId",
+          "orgName",
+          "attendeeId",
+          "attendeeName",
+          "attendeeEmail",
+          "checkedInAt",
+          "pointsAwarded"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventTitle": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orgName": {
+            "type": "string"
+          },
+          "attendeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attendeeName": {
+            "type": "string"
+          },
+          "attendeeEmail": {
+            "type": "string",
+            "format": "email"
+          },
+          "checkedInAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pointsAwarded": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       }

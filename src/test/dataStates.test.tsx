@@ -19,8 +19,9 @@ import Profile from "@/pages/Profile";
 import TapIn from "@/pages/TapIn";
 import { RepositoryProvider } from "@/repositories/RepositoryProvider";
 import { LocalStorageRepository } from "@/repositories/localStorageRepository";
+import { STORAGE_KEYS } from "@/lib/storage";
 
-const DB_KEY = "flyer_db_v1";
+const DB_KEY = STORAGE_KEYS.database;
 
 // Pages that load events use TanStack Query, so each render gets a fresh client.
 // Retries are off so error states appear straight away.
@@ -157,7 +158,7 @@ describe("Home feed", () => {
 describe("Attendance Reporting", () => {
   it("shows a clear message and no export when there are no records", async () => {
     renderPage(AttendanceReports);
-    expect(await screen.findByText("No attendance records yet")).toBeInTheDocument();
+    expect(await screen.findByText("No check-ins yet.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Export Attendance Report/ })).not.toBeInTheDocument();
   });
 
@@ -175,7 +176,7 @@ describe("Attendance Reporting", () => {
       throw new DOMException("Storage is blocked", "SecurityError");
     });
     renderPage(AttendanceReports);
-    expect(await screen.findByText("We couldn't load attendance records.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load the attendance report.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(screen.queryByText("Total check-ins")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Export Attendance Report/ })).not.toBeInTheDocument();
@@ -186,8 +187,9 @@ describe("Profile statistics", () => {
   it("shows zeros rather than the old hardcoded values", async () => {
     renderPage(Profile);
     expect(await screen.findByText("Events Attended")).toBeInTheDocument();
-    expect(screen.getAllByText("0")).toHaveLength(3);
-    expect(screen.getByText("0 wk")).toBeInTheDocument();
+    // Events attended, points, orgs followed and the streak (in weeks) all start at zero.
+    expect(screen.getAllByText("0")).toHaveLength(4);
+    expect(screen.getByText("Streak")).toBeInTheDocument();
     ["23", "450", "8", "5 weeks"].forEach((old) => expect(screen.queryByText(old)).not.toBeInTheDocument());
   });
 });
@@ -241,7 +243,7 @@ describe("Explore clubs", () => {
 
   it("lists followed clubs", async () => {
     const club = getDatabase().events[0].org;
-    localStorage.setItem("flyerrr_follows", JSON.stringify([club.id]));
+    localStorage.setItem(STORAGE_KEYS.follows, JSON.stringify([club.id]));
     renderPage(Explore);
     await waitFor(() => expect(screen.getAllByText(club.name).length).toBeGreaterThanOrEqual(2));
     expect(screen.queryByText("You haven't followed any clubs yet.")).not.toBeInTheDocument();

@@ -25,7 +25,7 @@ const Profile = () => {
           { icon: Calendar, label: "Events Attended", value: String(query.data.eventsAttended), color: "text-primary" },
           { icon: Trophy, label: "Points Earned", value: String(query.data.points), color: "text-warning" },
           { icon: Star, label: "Orgs Following", value: String(followedOrgIds.length), color: "text-accent" },
-          { icon: TrendingUp, label: "Weeks Active", value: `${query.data.distinctWeeks} wk`, color: "text-success" },
+          { icon: TrendingUp, label: "Streak", value: String(query.data.distinctWeeks), color: "text-success" },
         ]
       : [];
   const menuItems = [

@@ -1,9 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 
 // docs/openapi.json is the API contract. These checks keep it from drifting away from the
-// routes in server/app.ts, without needing a database or any extra package.
+// routes in server/routes/*.ts, without needing a database or any extra package.
 const METHODS = ["get", "post", "put", "delete"] as const;
 interface Operation {
   operationId?: string;
@@ -19,7 +19,10 @@ interface Spec {
 
 const load = async () => {
   const spec = JSON.parse(await readFile(new URL("../docs/openapi.json", import.meta.url), "utf8")) as Spec;
-  const source = await readFile(new URL("./app.ts", import.meta.url), "utf8");
+  // Every route is registered in a file under server/routes/, so read them all.
+  const dir = new URL("./routes/", import.meta.url);
+  const files = (await readdir(dir)).filter(name => name.endsWith(".ts") && !name.endsWith(".test.ts")).sort();
+  const source = (await Promise.all(files.map(name => readFile(new URL(name, dir), "utf8")))).join("\n");
   return { spec, source };
 };
 const documented = (spec: Spec) => Object.entries(spec.paths).flatMap(([path, item]) =>
@@ -30,7 +33,7 @@ const served = (source: string) => [...source.matchAll(/app\.(get|post|put|delet
 describe("OpenAPI contract", () => {
   it("documents exactly the routes that the API serves", async () => {
     const { spec, source } = await load();
-    assert.ok(served(source).length > 0, "no routes found in server/app.ts");
+    assert.ok(served(source).length > 0, "no routes found in server/routes/");
     assert.deepEqual(documented(spec), served(source));
   });
 

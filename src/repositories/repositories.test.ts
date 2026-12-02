@@ -5,6 +5,7 @@ import { HttpRepository } from "@/repositories/httpRepository";
 import { recordCheckIn, type EventRecord } from "@/data/appDatabase";
 import { LocalStorageRepository } from "@/repositories/localStorageRepository";
 import { openHttpRepositories } from "@/repositories/openRepositories";
+import { STORAGE_KEYS } from "@/lib/storage";
 
 const jsonResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -29,7 +30,7 @@ describe("LocalStorageRepository", () => {
     localStorage.clear();
   });
 
-  it("signs in the seeded student and rejects a mismatched role", async () => {
+  it("signs in the seeded student and ignores a requested role", async () => {
     const signedIn = await users.authenticateUser({
       email: "student@howard.edu",
       password: "password123",
@@ -38,12 +39,14 @@ describe("LocalStorageRepository", () => {
     expect(signedIn.ok).toBe(true);
     if (signedIn.ok) expect(signedIn.user.name).toBe("Campus Student");
 
-    const wrongRole = await users.authenticateUser({
+    // The role comes from the stored account (F1.5), so asking for officer still signs in a student.
+    const askedForOfficer = await users.authenticateUser({
       email: "student@howard.edu",
       password: "password123",
       role: "org_officer",
     });
-    expect(wrongRole).toEqual({ ok: false, error: "Invalid email, password, or role." });
+    expect(askedForOfficer.ok).toBe(true);
+    if (askedForOfficer.ok) expect(askedForOfficer.user.role).toBe("student");
   });
 
   it("persists a new account and refuses a duplicate email", async () => {
@@ -98,7 +101,7 @@ describe("LocalStorageRepository", () => {
     const eventId = events.listEvents()[0]?.id ?? "";
     expect(await attendance.toggleRsvp(eventId, "user-student-1")).toBe(true);
     expect(attendance.isRsvped(eventId, "user-student-1")).toBe(true);
-    expect(localStorage.getItem("flyer_rsvp_v1")).toContain(eventId);
+    expect(localStorage.getItem(STORAGE_KEYS.rsvps)).toContain(eventId);
     expect(attendance.reminderMapForUser("user-student-1")[eventId]).toBe(true);
 
     // New databases start with no attendance (no made-up seed rows), so record a real check-in.
@@ -159,7 +162,7 @@ describe("HttpRepository", () => {
       role: "student",
     });
     expect(signedIn.ok).toBe(true);
-    expect(localStorage.getItem("flyer_db_v1")).toContain("student@howard.edu");
+    expect(localStorage.getItem(STORAGE_KEYS.database)).toContain("student@howard.edu");
   });
 
   it("sends writes to the API and updates the cache", async () => {

@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 
 const login = async (page: Page, email: string, signup = false) => {
   await page.goto("/login");
-  await page.getByRole("button", { name: "Student Discover" }).click();
   if (signup) {
     await page.getByRole("button", { name: "Sign Up", exact: true }).click();
     await page.getByRole("textbox", { name: "Full Name" }).fill("Maya Student");
@@ -34,7 +33,7 @@ test("a student on one device is checked in by an officer on another, once", asy
   // The student's device asks the server for a code.
   await student.goto("/tap-in");
   await student.getByLabel("Select event for check-in").selectOption({ label: "Cross-Device Check-In" });
-  await student.getByRole("button", { name: "Open backup QR check-in" }).click();
+  await student.getByRole("button", { name: "Show My Check-In QR" }).click();
   const shown = student.getByTestId("check-in-code");
   await expect(shown).not.toHaveText("Generating code…");
   const code = (await shown.innerText()).trim();

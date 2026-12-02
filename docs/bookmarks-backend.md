@@ -103,7 +103,7 @@ officer-created local-only events are not silently uploaded.
 The full contract, with every route, request body, response and error, is in
 [`docs/openapi.json`](./openapi.json) (OpenAPI 3.1). Open it in any OpenAPI viewer, for
 example by pasting it into the Swagger Editor. `server/openapi.test.ts` runs with
-`bun run test:api` and in CI. It fails when a route in `server/app.ts` is missing from the
+`bun run test:api` and in CI. It fails when a route in `server/routes/` is missing from the
 contract, or is documented but no longer served, so a route change and its contract change
 go in the same pull request. The test checks routes, operation ids, path parameters and
 schema references. It does not check request and response bodies against the schemas, so

@@ -404,6 +404,33 @@ describe("PostgreSQL bookmark API", () => {
     assert.equal((await submit(editor.cookie, newer.token)).status, 201);
     assert.equal((await pool.query("SELECT count(*) FROM api_attendance WHERE event_id=$1", [event.id])).rows[0].count, "2");
 
+    // Each person sees only their own check-ins, with the points earned: 10 unless the event sets checkInPoints.
+    const records = z.array(z.object({
+      id: z.string(), eventId: z.string(), eventTitle: z.string(), orgId: z.string(), orgName: z.string(),
+      attendeeId: z.string(), attendeeName: z.string(), attendeeEmail: z.string(), checkedInAt: z.string(), pointsAwarded: z.number(),
+    }));
+    const mine = async (cookie: string) => records.parse(await (await request("/me/attendance", cookie)).json());
+    const managed = async (cookie: string) => records.parse(await (await request("/attendance", cookie)).json());
+    const mayaRecords = await mine(maya.cookie);
+    assert.deepEqual(mayaRecords.map(r => [r.eventId, r.attendeeId, r.eventTitle, r.orgId, r.pointsAwarded]),
+      [[event.id, maya.user.userId, eventBody().title, event.org.id, 10]]);
+    assert.equal(mayaRecords[0].checkedInAt, done.checkedInAt);
+    assert.deepEqual((await mine(jordan.cookie)).map(r => r.attendeeId), [jordan.user.userId]);
+    assert.deepEqual(await mine(outsider.cookie), []);
+    assert.equal((await request("/me/attendance")).status, 401);
+    await pool.query(`UPDATE api_events SET payload = payload || '{"checkInPoints": 25}'::jsonb WHERE id = $1`, [event.id]);
+    assert.deepEqual((await mine(maya.cookie)).map(r => r.pointsAwarded), [25]);
+    await pool.query(`UPDATE api_events SET payload = payload || '{"checkInPoints": "lots"}'::jsonb WHERE id = $1`, [event.id]);
+    assert.deepEqual((await mine(maya.cookie)).map(r => r.pointsAwarded), [10]);
+
+    // The officer report covers events the caller created, edits or leads, and nothing else.
+    const everyone = [jordan.user.userId, maya.user.userId];
+    assert.deepEqual((await managed(owner.cookie)).map(r => r.attendeeId), everyone);
+    assert.deepEqual((await managed(editor.cookie)).map(r => r.attendeeId), everyone);
+    assert.deepEqual(await managed(outsider.cookie), []);
+    assert.deepEqual(await managed(maya.cookie), []);
+    assert.equal((await request("/attendance")).status, 401);
+
     // Deleting the event removes its codes and attendance.
     assert.equal((await request(`/events/${event.id}`, owner.cookie, "DELETE")).status, 204);
     assert.equal((await pool.query("SELECT count(*) FROM api_attendance WHERE event_id=$1", [event.id])).rows[0].count, "0");
@@ -462,5 +489,90 @@ describe("PostgreSQL bookmark API", () => {
     assert.equal((await request(`/organizations/${second.id}`, reviewer.cookie, "DELETE")).status, 204);
     const kept = (await pool.query("SELECT organization_name, organization_id FROM api_org_verification_decisions WHERE organization_name = 'Second Club'")).rows;
     assert.deepEqual(kept, [{ organization_name: "Second Club", organization_id: null }]);
+  });
+
+  it("answers malformed requests with clear errors and limits sign-in attempts through the real server", async () => {
+    // A fresh server starts this test with its own sign-in counter, so earlier tests cannot trip the limit.
+    await stop();
+    await start();
+    const { cookie } = await register("errors@howard.edu");
+
+    const unknown = await request("/no-such-route", cookie);
+    assert.equal(unknown.status, 404);
+    assert.deepEqual(await unknown.json(), { error: "Endpoint not found." });
+    // The sign-in check runs before the 404, so a signed-out caller cannot probe which paths exist.
+    assert.equal((await request("/no-such-route")).status, 401);
+
+    const badJson = await fetch(`${base}/api/events`, {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: origin, Cookie: cookie }, body: "{not json",
+    });
+    assert.equal(badJson.status, 400);
+    assert.deepEqual(await badJson.json(), { error: "Invalid JSON." });
+
+    const huge = await request("/events", cookie, "POST", { ...eventBody(), image: `data:image/png;base64,${"A".repeat(13 * 1024 * 1024)}` });
+    assert.equal(huge.status, 413);
+    assert.deepEqual(await huge.json(), { error: "Image is too large." });
+
+    // 30 wrong guesses at one account are answered normally; after that even the right password is refused,
+    // because the limiter runs before the password is checked.
+    await stop();
+    await start();
+    for (let i = 0; i < 30; i++) {
+      const attempt = await request("/auth/login", "", "POST", { email: "errors@howard.edu", password: `WrongPassword${i}` });
+      assert.equal(attempt.status, 401, `attempt ${i + 1}`);
+    }
+    const blocked = await request("/auth/login", "", "POST", { email: "errors@howard.edu", password: "GoodPassword123" });
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.headers.get("retry-after"), "900");
+    // Leave a fresh counter behind for any test added after this one.
+    await stop();
+    await start();
+  });
+
+  it("limits sign-in attempts strictly per email, loosely per address, and trusts X-Forwarded-For only when told to", async () => {
+    // Each scenario gets its own app, so its counters start empty and other tests are unaffected.
+    const listen = async (extra: { trustProxyHops?: number; attemptsPerAddress?: number }) => {
+      const app = await createApi(pool, { origin, secureCookies: false, checkInSecret, ...extra });
+      const extraServer = app.listen(0, "127.0.0.1");
+      await new Promise<void>(resolve => extraServer.once("listening", resolve));
+      const address = extraServer.address();
+      if (!address || typeof address === "string") throw new Error("No server address");
+      const url = `http://127.0.0.1:${address.port}`;
+      const close = () => new Promise<void>((resolve, reject) => {
+        extraServer.closeAllConnections();
+        extraServer.close(error => error ? reject(error) : resolve());
+      });
+      const attempt = (email: string, forwardedFor?: string) => fetch(`${url}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin, ...(forwardedFor ? { "X-Forwarded-For": forwardedFor } : {}) },
+        body: JSON.stringify({ email, password: "WrongPassword123" }),
+      });
+      return { attempt, close };
+    };
+
+    // Default limits: a whole class signing in from one shared address is not locked out...
+    const shared = await listen({});
+    for (let i = 0; i < 40; i++) assert.equal((await shared.attempt(`classmate${i}@howard.edu`)).status, 401, `classmate ${i + 1}`);
+    // ...but one account still gets only 30 guesses.
+    for (let i = 0; i < 30; i++) assert.equal((await shared.attempt("victim@howard.edu")).status, 401, `guess ${i + 1}`);
+    const blocked = await shared.attempt("victim@howard.edu");
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.headers.get("retry-after"), "900");
+    await shared.close();
+
+    // Behind a trusted proxy, each forwarded client address has its own counter.
+    const proxied = await listen({ trustProxyHops: 1, attemptsPerAddress: 2 });
+    assert.equal((await proxied.attempt("a1@howard.edu", "203.0.113.1")).status, 401);
+    assert.equal((await proxied.attempt("a2@howard.edu", "203.0.113.1")).status, 401);
+    assert.equal((await proxied.attempt("a3@howard.edu", "203.0.113.1")).status, 429);
+    assert.equal((await proxied.attempt("b1@howard.edu", "203.0.113.2")).status, 401);
+    await proxied.close();
+
+    // Without trustProxyHops the header is ignored, so changing it does not dodge the address limit.
+    const direct = await listen({ attemptsPerAddress: 2 });
+    assert.equal((await direct.attempt("c1@howard.edu", "203.0.113.1")).status, 401);
+    assert.equal((await direct.attempt("c2@howard.edu", "203.0.113.2")).status, 401);
+    assert.equal((await direct.attempt("c3@howard.edu", "203.0.113.3")).status, 429);
+    await direct.close();
   });
 });
