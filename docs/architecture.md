@@ -1,12 +1,115 @@
-# flyerrr — System Architecture Baseline
+# flyerrr — System Architecture
 
-> Generated for **Deliverable 1: Project Reset & Architecture Baseline**
-> Repository: `oanyamele/flyerrr` · Branch `main` @ `f0c475a` · Audited 2026-08-27
 > Diagrams are Mermaid and render natively on GitHub.
+> **Section 0 is the architecture today (December 2026).** Sections 1 to 5 are the August 2026
+> baseline, kept unchanged as the record of where the project started.
 
 ---
 
-## 1. Current System Architecture (as built)
+## 0. Current architecture (December 2026)
+
+Flyerrr now has a server tier. In server mode (`VITE_DATA_BACKEND=http`, see
+`src/services/httpApi.ts`) the web app talks to an Express API, which stores everything in
+PostgreSQL. Without that setting the app still runs fully in the browser on `localStorage`
+(offline mode), which is what the unit tests and the original prototype use.
+
+On staging, one Render web service (`render.yaml`, built from the `Dockerfile`) runs the API
+and also serves the built web app, so the browser and the API share one origin. The database
+is a Supabase project used only as managed PostgreSQL (`docs/deploy-staging.md`).
+
+### 0.1 System overview
+
+```mermaid
+graph LR
+    subgraph BROWSER["Browser: React 18 + Vite + TanStack Query"]
+        PAGES["Pages (src/pages)<br/>Feed · Explore · EventDetail · TapIn<br/>CreateEvent · Reports · History · Profile"]
+        DATA["Data access<br/>src/data/repository.ts<br/>src/repositories/ (useRepositories)<br/>src/services/*Api.ts"]
+        LOCAL["localStorage<br/>offline mode only"]
+        PAGES --> DATA
+        DATA -. "offline mode" .-> LOCAL
+    end
+
+    subgraph RENDER["Render web service (Docker)"]
+        INDEX["server/index.ts<br/>env checks · migrations · listen"]
+        APP["server/app.ts<br/>createApi: middleware order"]
+        subgraph ROUTES["server/routes/"]
+            R1["auth.ts"]
+            R2["events.ts"]
+            R3["organizations.ts"]
+            R4["checkIns.ts"]
+            R5["bookmarks.ts"]
+        end
+        SHARED["permissions.ts · validation.ts<br/>queries.ts · errors.ts · context.ts<br/>checkIn.ts (signed codes)"]
+        STATIC["server/client.ts<br/>serves the built web app"]
+        INDEX --> APP --> ROUTES --> SHARED
+        INDEX --> STATIC
+    end
+
+    PG[("PostgreSQL on Supabase<br/>api_users · api_sessions<br/>api_events · api_event_editors · api_event_saves<br/>api_organizations · api_organization_members<br/>api_org_verification_decisions<br/>api_check_in_nonces · api_attendance")]
+
+    DATA -- "fetch /api/*<br/>HttpOnly session cookie" --> APP
+    ROUTES -- "pg pool, parameterised SQL" --> PG
+```
+
+### 0.2 How a request moves through the API
+
+`server/app.ts` only wires things together; the order is part of the security model.
+
+```mermaid
+flowchart TD
+    REQ["HTTP request to /api/*"] --> JSON["express.json (12 MB limit)"]
+    JSON --> SEC["middleware/security.ts<br/>no-store · nosniff<br/>writes must come from APP_ORIGIN, else 403"]
+    SEC --> THR{"POST /api/auth/login<br/>or /register?"}
+    THR -- yes --> LIM["middleware/authThrottle.ts<br/>30 tries per IP and per email per 15 min, else 429"]
+    THR -- no --> PUB
+    LIM --> PUB{"Public route?<br/>/api/health, /api/auth/*"}
+    PUB -- yes --> AUTH["routes/auth.ts"]
+    PUB -- no --> REQU["middleware/session.ts requireUser<br/>cookie → api_sessions → user, else 401"]
+    REQU --> FEAT["routes/events · organizations · checkIns · bookmarks"]
+    FEAT --> PERM["permissions.ts<br/>eventAccess · organizationRole · requireOfficer<br/>per event / per organization, else 403"]
+    PERM --> DB[("PostgreSQL")]
+    FEAT -. "unknown path" .-> NF["404 Endpoint not found"]
+    FEAT -. "thrown error" .-> ERR["errors.ts errorHandler<br/>Zod → 400 · too large → 413 · unique → 409 · else 500"]
+```
+
+### 0.3 Server modules
+
+| File | Responsibility |
+|---|---|
+| `server/index.ts` | Reads environment, refuses unsafe production settings, runs migrations, starts the server. |
+| `server/app.ts` | `createApi(pool, options)`: builds the shared context and registers middleware and routes in order. |
+| `server/context.ts` | `ApiContext` (pool, options, check-in secret, `transaction`), `User`, `digest`. |
+| `server/middleware/security.ts` | Security headers and the cross-origin write check. |
+| `server/middleware/authThrottle.ts` | In-memory limit on sign-in and sign-up attempts. |
+| `server/middleware/session.ts` | Session cookie, session lookup, `issueSession`, `requireUser`. |
+| `server/permissions.ts` | Every authorization rule: event owner/editor, organization leader, officer reviewer. |
+| `server/validation.ts` | Zod schemas and the event field mapping shared by publish and edit. |
+| `server/queries.ts` | SQL fragments used by more than one route module. |
+| `server/errors.ts` | `Rejected` (roll back a transaction with a status) and the JSON error handler. |
+| `server/routes/*.ts` | One file per feature; each exports `register…Routes(app, context, …)`. |
+| `server/checkIn.ts` | Signing and reading check-in codes (HMAC, expiry). |
+
+`server/openapi.test.ts` reads every file in `server/routes/` and fails if a served route is
+missing from `docs/openapi.json`, or documented but not served. `server/api.test.ts` drives the
+whole API against a real PostgreSQL in CI.
+
+### 0.4 Known structural debt
+
+- **Two client data layers.** `src/data/repository.ts` and `src/repositories/` both fetch
+  from the API. `src/repositories/httpRepository.ts` still asks for RSVP, reminder and
+  attendance routes the server does not serve, and falls back to `localStorage` for them.
+- **Images are stored inline.** Event images are base64 text inside `api_events.payload`, and
+  `GET /api/events` returns all of them with no pagination.
+- **The sign-in limiter is per process.** It resets on restart and is not shared between
+  instances.
+
+---
+
+## 1. August 2026 baseline (historical)
+
+> Generated for **Deliverable 1: Project Reset & Architecture Baseline** ·
+> Branch `main` @ `f0c475a` · Audited 2026-08-27. Everything below describes the repo as it was
+> then, before the server existed.
 
 Every box below is a file that exists in the repo today. There is **no server tier** — the
 "database" is a JSON blob in the browser's `localStorage`.
