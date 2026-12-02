@@ -51,7 +51,25 @@ class Rejected extends Error {
   }
 }
 
-export const createApi = async (pool: Pool, options: { origin: string; secureCookies: boolean; checkInSecret?: string }) => {
+// Sign-in and sign-up attempts allowed per 15 minutes. The email limit is what stops someone
+// guessing one account's password, so it stays strict. The address limit is looser because many
+// students can share one address: a campus network, or a hosting proxy (see trustProxyHops).
+const ATTEMPTS_PER_EMAIL = 30;
+const ATTEMPTS_PER_ADDRESS = 300;
+
+interface ApiOptions {
+  origin: string;
+  secureCookies: boolean;
+  checkInSecret?: string;
+  // How many reverse proxies sit in front of the API. When set, Express reads the client's address
+  // from X-Forwarded-For; when unset (the default), that header is ignored, so it cannot be spoofed.
+  // Behind a proxy with this unset, every request appears to come from the proxy's address.
+  trustProxyHops?: number;
+  // Overrides ATTEMPTS_PER_ADDRESS. Tests use it to reach the limit quickly.
+  attemptsPerAddress?: number;
+}
+
+export const createApi = async (pool: Pool, options: ApiOptions) => {
   // Signs check-in codes. A deployment must set one shared secret; without it each process
   // makes its own, so codes only work on the instance that issued them.
   if (options.checkInSecret !== undefined && options.checkInSecret.length < MIN_SECRET_LENGTH) {
@@ -61,6 +79,7 @@ export const createApi = async (pool: Pool, options: { origin: string; secureCoo
   const app = express();
   const dummyHash = await hash(randomBytes(32).toString("hex"));
   app.disable("x-powered-by");
+  if (options.trustProxyHops) app.set("trust proxy", options.trustProxyHops);
   app.use(express.json({ limit: "12mb" }));
   app.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -74,15 +93,20 @@ export const createApi = async (pool: Pool, options: { origin: string; secureCoo
     next();
   });
 
-  // Bound credential attempts per IP and email. This single-process limiter is
+  // Bound credential attempts per address and per email. This single-process limiter is
   // deliberately small; a multi-instance deployment needs a shared limiter.
+  const attemptsPerAddress = options.attemptsPerAddress ?? ATTEMPTS_PER_ADDRESS;
   const attempts = new Map<string, { count: number; expires: number }>();
   app.use("/api/auth", (req, res, next) => {
     if (req.method !== "POST" || !["/login", "/register"].includes(req.path)) return next();
     const now = Date.now();
     for (const [key, value] of attempts) if (value.expires <= now) attempts.delete(key);
-    const keys = [`ip:${req.ip}`, `email:${String(req.body?.email ?? "").toLowerCase().slice(0, 254)}`];
-    if (keys.some(key => (attempts.get(key)?.count ?? 0) >= 30) || attempts.size >= 10_000) {
+    const limits = new Map([
+      [`ip:${req.ip}`, attemptsPerAddress],
+      [`email:${String(req.body?.email ?? "").toLowerCase().slice(0, 254)}`, ATTEMPTS_PER_EMAIL],
+    ]);
+    const keys = [...limits.keys()];
+    if (keys.some(key => (attempts.get(key)?.count ?? 0) >= (limits.get(key) ?? 0)) || attempts.size >= 10_000) {
       res.set("Retry-After", "900").status(429).json({ error: "Too many attempts. Try again later." });
       return;
     }
