@@ -1,0 +1,20 @@
+SPRINT REPORT: Nick Caesar (nadcaesar)
+Date: November 19, 2026
+Project: Flyerrr (github.com/oanyamele/flyerrr)
+Issue: #28, F5.4 Unify localStorage key naming and add schema versioning
+Board: Sprint 3 Hardening, P2-cleanup, 2 points, In Review
+Pull request: https://github.com/oanyamele/flyerrr/pull/55 (linked, closes #28 when merged)
+
+CURRENT BACKLOG ITEMS
+- F5.4.6 Get PR #55 reviewed by a teammate and merged. CI passes (verify and dependency audit). No reviews yet. Best merged after PR #46, because #46's tests still use the old key names.
+
+RECENT BACKLOG ITEMS COMPLETED
+- F5.4.1 Centralized storage in one module (Nov 16, commit 4cba242). src/lib/storage.ts holds one list of every key plus typed read and write helpers that don't crash on missing, corrupt or blocked storage. FollowContext, ThemeContext, checkInStore and authService use it, and a lint rule blocks new direct localStorage calls.
+- F5.4.2 Gave every key one prefix and naming convention, flyerrr_<name>_v<version> (Nov 16, commit 059b17d). Example: flyer_db_v1 became flyerrr_db_v1 and flyerrr_auth became flyerrr_auth_v1.
+- F5.4.3 Added a schema version to every key (the _v1 suffix).
+- F5.4.4 Added migrateLegacyKeys(), which runs before the app first renders and moves data saved under the old names to the new ones. It never overwrites newer data, is safe to run twice, and keeps the old data if storage is full, so no user is logged out or loses saved data. Six tests cover these cases.
+- F5.4.5 Opened PR #55 (Nov 16). On Nov 19 I merged in main, which now includes Brian's bookmarks backend, and resolved the conflicts. His bookmarks key joined the module as the 8th key (flyerrr_bookmarks_v1), and his bookmarks code and browser test now use the module. Re-verified against main 0eeaba6: typecheck passes, lint has 0 errors (same 10 warnings as main), 32/32 tests pass, the build succeeds, and CI is green. I also updated the PR description with these numbers.
+
+NEXT BACKLOG ITEM(S)
+- F5.4.6 Merge after review. If PR #58 (issue #16) merges first, update one key name in its new test file.
+- F5.4.7 Close issue #28 and move it to Done.

@@ -1,0 +1,30 @@
+SPRINT REPORT: Nick Caesar (nadcaesar)
+Date: November 19, 2026
+Project: Flyerrr (github.com/oanyamele/flyerrr)
+Issue: #24, F3.4 E2E: login through check-in through points awarded
+Board: Sprint 3 Hardening, P1-high, 5 points, In Review
+Pull request: https://github.com/oanyamele/flyerrr/pull/61 (refs #24; does not close it, because part of the issue is blocked)
+
+CURRENT BACKLOG ITEMS
+- F3.4.4 Get PR #61 reviewed by a teammate and merged. CI passes (verify and dependency audit). Reviews were requested from Brian, Neayla and Ogechi on Nov 19. On Nov 19 I also checked it against the newest main (after Neayla's PR #41): it merges with no conflicts and the build and unit tests pass.
+- F3.4.5 Turn on the three skipped steps once the server supports them. Blocked by #18 (Ogechi, server-issued check-in tokens), #19 (Neayla, saving attendance) and RSVPs/reminders, which are still stored only in the browser.
+
+RECENT BACKLOG ITEMS COMPLETED
+- F3.4.1 Wrote a Playwright browser test of the core loop that runs against the real Express API and PostgreSQL database (Nov 19, PR #61), using Brian's existing browser-test setup. It uses two separate browsers:
+  - An officer signs in and publishes an event.
+  - A brand-new student signs up and sees that event in the feed.
+  - The student signs out, signs back in, and opens the event.
+- F3.4.2 Declared the blocked steps in the test file as skipped tests, each naming its blocker, so they show up in every CI report instead of being forgotten: RSVP to Reminders, two-browser check-in (#18), and points and history after check-in (#19).
+- F3.4.3 Ran the test in CI. The existing browser-test step now runs every test under e2e/, and I renamed it "Browser tests (bookmarks and core loop)". The CI run on PR #61 showed 3 passed (Brian's 2 bookmark tests and the new core-loop test) and 3 skipped, as intended. The sign-in helper works whether or not PR #58 (which removes the Student/Officer picker) has merged.
+
+ACCEPTANCE CRITERIA STATUS (#24)
+- Student signs up, signs in, browses the feed: covered.
+- Student RSVPs and sees the event in reminders: skipped (reminders are not on the server yet).
+- Officer creates an event and it appears in the student feed: covered.
+- Two browsers, student presents a code, officer validates it: skipped (#18).
+- Student's points and attendance history update: skipped (#19).
+- Suite runs in CI on every PR: done.
+
+NEXT BACKLOG ITEM(S)
+- F3.4.4 Merge PR #61 after review.
+- F3.4.5 Turn the skipped steps into real tests as #18 and #19 land, then close #24.

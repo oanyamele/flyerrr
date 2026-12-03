@@ -1,0 +1,25 @@
+SPRINT REPORT: Nick Caesar (nadcaesar)
+Date: November 19, 2026
+Project: Flyerrr (github.com/oanyamele/flyerrr)
+Issue: #30, F6.1 Add empty, loading, and error states across all screens
+Board: Sprint 3 Hardening, P2-cleanup, 3 points, In Review. Assigned to Ogechi Anyamele. I did this work on her behalf for Lab 6.
+Pull request: https://github.com/oanyamele/flyerrr/pull/46 (linked, closes #30 when merged)
+
+CURRENT BACKLOG ITEMS
+- F6.1.4 Get PR #46 reviewed by a teammate and merged into main. CI passes (verify and dependency audit). No reviews yet. It should merge before PR #55, because its tests use the current storage key names.
+
+RECENT BACKLOG ITEMS COMPLETED
+- F6.1.1 Brought Lovable's F6.1 changes from the "Remix of flyerr" project into the repo (Nov 5, commit 846543f).
+- F6.1.2 Reviewed Lovable's work and fixed the gaps I found (Nov 5, commit 2263d38):
+  - stopped seeding 5 fake attendance records into new databases
+  - Attendance Reporting: hide the totals and export while loading, after an error, or when there are no records
+  - Explore: added a Clubs You Follow list, plus loading and error states for search
+  - Home: an empty category no longer says there are no events at all
+  - Verification Queue and Tap In: added empty states
+- F6.1.3 Added tests for these states, including a retry against real storage.
+- Opened PR #46 with the Lab 6 write-up.
+- F6.1.6 Updated PR #46 to current main (Nov 19, merge commit 2facc11). Main now loads events through Brian's new data hooks, so I combined both versions: Explore and Home use the new hooks and keep these loading, empty and error states. The tests now set up the data-loading provider the new hooks need. Re-verified against main 0eeaba6: typecheck passes, lint has 0 errors (same 10 warnings as main), 47/47 tests pass, the build succeeds, and CI is green.
+
+NEXT BACKLOG ITEM(S)
+- F6.1.4 Merge after review, then confirm the team's Lovable project picks up the change.
+- F6.1.5 Close issue #30 and move it to Done on the board.

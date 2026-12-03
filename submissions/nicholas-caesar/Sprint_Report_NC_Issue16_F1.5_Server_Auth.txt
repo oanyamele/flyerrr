@@ -1,0 +1,28 @@
+SPRINT REPORT: Nick Caesar (nadcaesar)
+Date: November 19, 2026
+Project: Flyerrr (github.com/oanyamele/flyerrr)
+Issue: #16, F1.5 Move authentication server-side with hashed passwords
+Board: Sprint 1 Backend & Seam, P0-critical, 5 points, In Review
+Pull requests: https://github.com/oanyamele/flyerrr/pull/58 (code, linked, closes #16 when merged)
+               https://github.com/oanyamele/flyerrr/pull/39 (planning docs and ADR 0002)
+
+CURRENT BACKLOG ITEMS
+- F1.5.6 Get PR #58 and PR #39 reviewed by a teammate and merged. Both pass CI. Reviews were requested from Brian, Neayla and Ogechi on Nov 19. PR #58 should merge after PR #55, or get a one-line key-name update if it merges first.
+
+RECENT BACKLOG ITEMS COMPLETED
+- F1.5.1 Wrote the plan and decision record (Sept 29, PR #39). It includes the server-auth plan, ADR 0002 (authentication), coordination notes and backlog sequencing.
+- F1.5.2 Backend approach settled. The team built Brian's Express + PostgreSQL backend (PR #56, merged Nov 18) instead of Supabase. It matches what my ADR 0002 proposed: argon2id password hashing on the server, HttpOnly cookie sessions stored in the database, officer-only rules enforced by the server, and sign-up that always creates students. I checked it against each acceptance criterion in #16.
+- F1.5.3 Fixed the remaining gaps in the offline demo mode, which is still the default when running the app locally (Nov 19, PR #58):
+  - Passwords are no longer stored in plain text in the browser. They are hashed (PBKDF2-SHA256 with a salt). The seed accounts were reset to hashed passwords, and older plain-text accounts are upgraded at their next sign-in.
+  - Removed the Student/Officer picker from the Login page. Sign-up always creates a student, and sign-in takes the role from the saved account.
+  - A saved session is checked against the real account list, so pasting a fake officer session into localStorage no longer grants officer access.
+  - Removed an unused login(role) function that could grant any role.
+- F1.5.4 Tested it. I added 8 tests (no plain-text password is stored, sign-up can't create an officer, wrong passwords fail, roles come from the account, old accounts are upgraded, fake sessions are rejected). Typecheck passes, lint has 0 errors, 26/26 tests pass and the build succeeds. In the browser, a fake officer session was sent back to Login, a new sign-up became a student with no stored password, and the seed officer still signed in as an officer.
+- F1.5.5 Fixed a CI failure. Brian's bookmark browser test clicked the Student button I removed, so I updated its sign-in step (one line). CI now passes, including the PostgreSQL browser tests.
+- Updated ADR 0002 on PR #39 to "Accepted, implemented by PR #56 and PR #58", and posted updated review comments on Brian's PR #37 (backend stack) and PR #36 (schema), noting that we built Express + PostgreSQL rather than Supabase.
+
+KNOWN LIMIT
+- Offline mode has no server, so someone who edits the whole local account list in DevTools can still change their own role. The shared server mode (PR #56) is the real security fix, and the PR says so.
+
+NEXT BACKLOG ITEM(S)
+- F1.5.6 Merge after review, then close issue #16 and move it to Done.

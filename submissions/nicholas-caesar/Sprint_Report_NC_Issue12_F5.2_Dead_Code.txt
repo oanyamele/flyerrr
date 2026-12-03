@@ -1,0 +1,18 @@
+SPRINT REPORT: Nick Caesar (nadcaesar)
+Date: November 19, 2026
+Project: Flyerrr (github.com/oanyamele/flyerrr)
+Issue: #12, F5.2 Remove dead code: 3 unreferenced components and 33 unused UI files
+Board: Sprint 0 Foundation, P2-cleanup, 1 point, In Review
+Pull request: https://github.com/oanyamele/flyerrr/pull/54 (says "Refs #12" on purpose, because one part is still left)
+
+CURRENT BACKLOG ITEMS
+- F5.2.5 Get PR #54 reviewed by a teammate and merged. CI passes (verify and dependency audit). No reviews yet.
+- F5.2.3 Remove the unused @radix-ui packages from package.json. Not started. The team now uses Bun (CI installs from bun.lock), so this needs a small follow-up PR that regenerates bun.lock with Bun.
+
+RECENT BACKLOG ITEMS COMPLETED
+- F5.2.1 Deleted unreferenced code (branch nc/remove-dead-code). I found it by tracing imports from src/main.tsx and the tests.
+- F5.2.4 Opened PR #54 (Nov 12) and kept it up to date with main. On Nov 19 I merged in main, which now includes Brian's backend work. Brian's new Login and Create Event forms use form.tsx and label.tsx, so I kept those two files. skeleton.tsx is also kept, because the shared loading states use it. The final PR deletes 40 files, about 3,650 lines, including the calendar, chart and command UI files and EventDetailModal, FilterBar, NavLink and the use-mobile hook.
+- F5.2.2 Verified nothing broke (re-measured Nov 19 against main 0eeaba6). Typecheck passes, lint warnings went from 10 to 7 with 0 errors, tests stayed at 18/18, the JS bundle is unchanged, and the CSS bundle went from 67.73 kB to 36.13 kB. I loaded every page as a student and as an officer, and the pages matched main. I also corrected the PR description, which still had the older numbers.
+
+NEXT BACKLOG ITEM(S)
+- F5.2.3 Open the follow-up PR that removes the unused packages and updates bun.lock, then close issue #12 and move it to Done.

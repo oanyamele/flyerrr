@@ -1,0 +1,24 @@
+SPRINT REPORT: Nick Caesar (nadcaesar)
+Date: November 19, 2026
+Project: Flyerrr (github.com/oanyamele/flyerrr)
+Issue: #32, F6.3 Replace the simulated NFC button or scope real Web NFC
+Board: Sprint 3 Hardening, P2-cleanup, 2 points, In Review
+Pull request: https://github.com/oanyamele/flyerrr/pull/59 (linked, closes #32 when merged)
+
+CURRENT BACKLOG ITEMS
+- F6.3.5 Get PR #59 reviewed by a teammate and merged. CI passes (verify and dependency audit). Reviews were requested from Brian, Neayla and Ogechi on Nov 19.
+
+RECENT BACKLOG ITEMS COMPLETED
+- F6.3.1 Recorded the decision (Nov 19). I posted on issue #32 that we are removing the NFC simulation and making QR the only check-in path, because Web NFC only works in Chrome on Android and can't support an iPhone demo.
+- F6.3.2 Removed everything on the check-in screen that claimed NFC worked: the "Hold your iPhone near the reader" heading, the NFC text, an "NFC Ready" card that showed on every device, and the "Simulate NFC Tap" button, which only showed a success message and recorded nothing. The screen now says "Show your check-in QR code", with a main "Show My Check-In QR" button.
+- F6.3.3 Renamed "Tap In" to "Check In" in the bottom tab (with a QR icon) and the page title, and renamed "Backup QR Check-In" to "Check-In QR" on the check-in screen and the event page. The web address did not change, so no links break.
+- F6.3.4 Found and fixed a bug that is on main today. Opening the QR code on the check-in screen started an endless loop that regenerated the code nonstop instead of every 20 seconds. I found it because my new test froze, traced it to the screen re-reading the event list on every render, and fixed it by tracking the event's id instead.
+- Tested it. I added 4 tests (no NFC, iPhone or Simulate text for students or officers, the button opens the QR code, and the tab says Check In) and docs/check-in.md, which explains the QR flow and why NFC was dropped. Typecheck passes, lint has 0 errors, 22/22 tests pass and the build succeeds. In the browser, the QR code stayed the same while the countdown ticked down, and an officer who entered that code got "Check-in confirmed".
+
+KNOWN GAPS (documented in the PR and docs/check-in.md)
+- The QR code is drawn as a pattern, not a real QR symbol, so a phone camera can't scan it yet. The officer types or pastes the text code instead.
+- A confirmed check-in doesn't save attendance or award points yet. That is part of issues #20 and #24.
+
+NEXT BACKLOG ITEM(S)
+- F6.3.5 Merge after review, then close issue #32 and move it to Done.
+- Possible follow-up: draw a real, scannable QR code using a QR library.

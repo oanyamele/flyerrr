@@ -1,0 +1,32 @@
+SPRINT REPORT: Nick Caesar (nadcaesar)
+Date: November 19, 2026
+Project: Flyerrr (github.com/oanyamele/flyerrr)
+Issue: #20, F2.3 Rewire Reports, History, Rewards, and Resume Builder to live data
+Board: Sprint 2 Core Loop, P0-critical, 5 points, In Review
+Pull request: https://github.com/oanyamele/flyerrr/pull/60 (refs #20; does not close it, because part of the issue is blocked)
+
+CURRENT BACKLOG ITEMS
+- F2.3.4 Get PR #60 reviewed by a teammate and merged. CI passes (verify and dependency audit). Reviews were requested from Brian, Neayla and Ogechi on Nov 19. On Nov 19 I also checked it against the newest main (after Neayla's PR #41): it merges with no conflicts and 32/32 tests pass.
+- F2.3.5 Read attendance from the server on all four screens. Blocked: the server has no attendance table yet. This needs #18 (Ogechi, server-issued check-in tokens) and #19 (Neayla, save an attendance record on every check-in).
+
+RECENT BACKLOG ITEMS COMPLETED
+- F2.3.1 Checked where each of the four screens stands. On main, Attendance History and Rewards & Perks already read saved attendance records, so their points and badges come from real records. Attendance Reports, its CSV export and the Profile stats are switched over in my PR #46 (F6.1). The Resume Builder was the last screen still showing made-up data.
+- F2.3.2 Rebuilt the Resume Builder (Nov 19, PR #60):
+  - Removed the fake data: the prefilled "Software Engineering Intern - Google", the 3.7 GPA, and the fake campus involvement list. New users see empty fields with short prompts.
+  - Edits now save per user and are still there after a reload. A failed save shows an error instead of a false "Resume saved" message, and Cancel throws away unsaved edits.
+  - The Campus Involvement section is built from the user's own check-ins, newest first, one line per event (for example "24-Hour Hackathon · CS Society, Oct 2026"). It shows "No check-ins yet." when there are none.
+  - Added loading and error states that match the other F6.1 screens. Unreadable saved data is reported instead of being silently overwritten.
+- F2.3.3 Tested it. I added 7 tests (no fake data for a new user, saving and reloading, failed saves, Cancel, involvement built from real records, empty state, error state). Typecheck passes, lint has 0 errors, 25/25 tests pass and the build succeeds. In the browser, the page showed none of the old fake data, and a major I entered and saved was still there after a reload.
+
+ACCEPTANCE CRITERIA STATUS (#20)
+- All four screens read attendance from the API: blocked by #18 and #19.
+- Points totals from real records: done (Rewards on main, Profile in PR #46).
+- Badges from real attendance: done on main (Rewards).
+- Resume campus involvement from real attendance: done in PR #60.
+- Resume edits persist across reload: done in PR #60.
+- CSV export reflects live data: done in PR #46.
+- Empty states for a brand-new user: done in PR #60 (Resume) and PR #46 (other screens).
+
+NEXT BACKLOG ITEM(S)
+- F2.3.4 Merge PR #60 after review. If PR #55 (storage keys) merges first, add the resume key to the shared key list (one line) and update the key name in the new test.
+- F2.3.5 Once #19 saves attendance on the server, switch all four screens to read it from the API, then close #20.

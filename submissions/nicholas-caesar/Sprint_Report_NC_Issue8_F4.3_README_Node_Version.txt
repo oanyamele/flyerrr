@@ -1,0 +1,18 @@
+SPRINT REPORT: Nick Caesar (nadcaesar)
+Date: November 19, 2026
+Project: Flyerrr (github.com/oanyamele/flyerrr)
+Issue: #8, F4.3 Add .nvmrc, engines field, and a real README
+Board: Sprint 0 Foundation, P1-high, 1 point, In Review
+Pull request: https://github.com/oanyamele/flyerrr/pull/57 (linked, closes #8 when merged)
+
+CURRENT BACKLOG ITEMS
+- F4.3.4 Get PR #57 reviewed by a teammate and merged. CI passes (verify and dependency audit). No reviews yet.
+
+RECENT BACKLOG ITEMS COMPLETED
+- F4.3.1 Added .nvmrc containing 20, so nvm users get the right Node version automatically (Nov 19, commit a3278d0).
+- F4.3.2 Added "engines": { "node": ">=20" } to package.json, so the required Node version is stated in the project itself.
+- F4.3.3 Replaced the two-line README with a full setup guide: what the app is, prerequisites, a quick start for the offline demo mode, how to run the shared PostgreSQL backend mode from Brian's PR #56, a table of every script, a note for Node 25+ users about the test flag, the folder layout, links to the docs, and the team.
+- Verified on the branch (Nov 19, against main 0eeaba6): typecheck passes, lint has 0 errors (same 10 warnings as main), 18/18 tests pass, and the build succeeds.
+
+NEXT BACKLOG ITEM(S)
+- F4.3.5 After merge, ask a teammate to follow only the README on a fresh clone, which is the last acceptance criterion, then close issue #8 and move it to Done.

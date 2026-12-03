@@ -1,0 +1,36 @@
+SPRINT REPORT (UPDATE 2): Nick Caesar (nadcaesar)
+Date: November 25, 2026
+Project: Flyerrr (github.com/oanyamele/flyerrr)
+Issue: #30, F6.1 Add empty, loading, and error states across all screens
+Board: Sprint 3 Hardening, P2-cleanup, 3 points, In Review. Assigned to Ogechi Anyamele. I did this work on her behalf for Lab 6.
+Pull request: https://github.com/oanyamele/flyerrr/pull/46 (linked, closes #30 when merged)
+Previous report: Sprint_Report_NC_Issue30_F6.1_Loading_Empty_Error_States.txt (Nov 19). This update covers the problems found after that report and how they were handled.
+
+CURRENT BACKLOG ITEMS
+- F6.1.4 Get PR #46 reviewed and merged. As of Nov 25 it merges into main with no conflicts and CI passes (verify, including the 60% data-layer coverage check, and dependency audit). No reviews yet.
+
+RECENT BACKLOG ITEMS COMPLETED
+- F6.1.7 Brought PR #46 up to date with main (Nov 25, merge commit 531eea4, against main 6377c77).
+
+ERRORS ENCOUNTERED AND HOW THEY WERE ADDRESSED
+1. Merge conflict in src/pages/AttendanceReports.tsx, over which data layer the page uses.
+   - Cause: Neayla's PR #41 moved this page onto her repository layer (useRepositories()), and this PR had moved the same page onto the async data layer (fetchAttendanceReport) to get loading and error states.
+   - Decision (mine): keep Neayla's repository layer, so this page doesn't undo her issue #15 work.
+   - Fix: wrapped the repository's reads in this PR's useAsyncData hook, so the page still shows a loading skeleton, a "No attendance records yet" empty state, and an error with a Retry button. The CSV export uses the repository's exportAttendanceCsv().
+2. The page's error-state test no longer worked.
+   - Cause: the two layers handle unreadable data differently. The repository layer quietly replaces a corrupt database with fresh seed data, while the async layer reported an error. The old test wrote corrupt data and expected an error, which can't happen on the repository layer.
+   - Fix: rewrote the test to make the repository's attendance read throw, which is what happens when browser storage is blocked. It checks the same things: the error message, the Retry button, and that the totals and export are hidden. The page tests now also render inside RepositoryProvider, as the real app does.
+   - Known trade-off: on this page, corrupt saved data is now reseeded instead of reported, which is the repository layer's existing behavior.
+3. One of Neayla's repository tests failed.
+   - Cause: that test assumed a new database starts with fake attendance rows. This PR deliberately removed those 5 made-up records, so new users don't see invented data.
+   - Fix: the test now checks that a new database has no attendance, records one real check-in, and then checks the summary and CSV export as before.
+4. Verification after the fix: typecheck passes, lint has 0 errors, 81/81 tests pass, the build succeeds, and CI passed on GitHub, including the coverage check (I couldn't run that check on my computer because a coverage package was missing locally).
+
+KNOWN ISSUES STILL OPEN (found Nov 25 by test-merging this PR together with my other open PRs)
+- PR #59 + this PR: both change the check-in screen (src/pages/TapIn.tsx). Whichever merges second needs a small conflict fix that keeps #59's QR-only screen and this PR's "No events to check in to" message.
+- PR #55 + this PR: 6 tests in src/test/dataStates.test.tsx fail, because the file sets DB_KEY = "flyer_db_v1" and #55 renames that key. Whichever merges second needs one line changed to DB_KEY = STORAGE_KEYS.database.
+- Issue #30 was closed by hand on Nov 19 before PR #46 merged. It should be reopened so it closes automatically when the PR merges.
+
+NEXT BACKLOG ITEM(S)
+- F6.1.4 Merge after review, fixing the TapIn conflict or the DB_KEY line depending on merge order, then confirm the team's Lovable project picks up the change.
+- F6.1.5 Confirm issue #30 closes and moves to Done.
