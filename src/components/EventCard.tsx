@@ -1,6 +1,7 @@
-import { Share2, MapPin, Clock, Users } from "lucide-react";
+import { MapPin, Clock, Users } from "lucide-react";
 import { motion } from "framer-motion";
 import type { CampusEvent } from "@/data/mockEvents";
+import ShareEventButton from "@/components/ShareEventButton";
 import SaveEventButton from "@/components/SaveEventButton";
 import { Badge } from "@/components/ui/badge";
 import { useFollow } from "@/contexts/FollowContext";
@@ -17,23 +18,6 @@ const EventCard = ({ event, onOpenDetail }: EventCardProps) => {
   const attendancePercent = Math.round((event.attendees / event.capacity) * 100);
 
   const openEvent = () => (onOpenDetail ? onOpenDetail(event) : navigate(`/event/${event.id}`));
-
-  const handleShare = async () => {
-    const url = `${window.location.origin}/event/${event.id}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: event.title,
-          text: `Check out ${event.title} by ${event.org.name}!`,
-          url,
-        });
-      } catch {
-        // user cancelled share
-      }
-      return;
-    }
-    await navigator.clipboard.writeText(url);
-  };
 
   return (
     <motion.article
@@ -61,18 +45,7 @@ const EventCard = ({ event, onOpenDetail }: EventCardProps) => {
         {/* Right Side Actions */}
         <div className="absolute right-3 top-1/2 flex -translate-y-1/2 flex-col items-center gap-4 sm:right-4">
           <SaveEventButton eventId={event.id} showLabel className="flex flex-col items-center gap-1 rounded-full bg-background/80 px-2 py-1.5 tap-highlight-none" />
-          <button
-            type="button"
-            aria-label="Share event"
-            onClick={(e) => {
-              e.stopPropagation();
-              void handleShare();
-            }}
-            className="flex flex-col items-center gap-1 rounded-full bg-background/80 px-2 py-1.5 tap-highlight-none"
-          >
-            <Share2 aria-hidden="true" className="h-6 w-6 text-foreground sm:h-7 sm:w-7" />
-            <span className="text-[10px] font-medium text-foreground">Share</span>
-          </button>
+          <ShareEventButton event={event} showLabel />
         </div>
       </div>
 
