@@ -1,6 +1,6 @@
 import { Suspense, lazy } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
+import { BrowserRouter, Route, Routes, Navigate, useMatch } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -36,7 +36,8 @@ const RouteFallback = () => (
 
 const ProtectedRoutes = () => {
   const { auth } = useAuth();
-  if (!auth.isLoggedIn) return <Navigate to="/login" replace />;
+  const sharedEvent = useMatch("/event/:id");
+  if (!auth.isLoggedIn) return <Navigate to="/login" replace state={{ eventId: sharedEvent?.params.id }} />;
 
   return (
     <>

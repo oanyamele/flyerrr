@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Send } from "lucide-react";
 import { motion } from "framer-motion";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { authenticateUser, createUser } from "@/data/appDatabase";
 import { authFormSchema, type AuthFormValues } from "@/schemas/forms";
@@ -17,6 +17,8 @@ import type { AuthSession } from "@/services/authService";
 const Login = () => {
   const { loginWithUser, loginWithSession } = useAuth();
   const navigate = useNavigate();
+  const eventId = useLocation().state?.eventId;
+  const destination = typeof eventId === "string" && eventId ? `/event/${encodeURIComponent(eventId)}` : "/";
   const { toast } = useToast();
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const form = useForm<AuthFormValues>({
@@ -29,7 +31,7 @@ const Login = () => {
       try {
         const session = await apiRequest<AuthSession>(authMode === "signup" ? "/auth/register" : "/auth/login", { method: "POST", body: JSON.stringify(values) });
         loginWithSession(session);
-        navigate("/", { replace: true });
+        navigate(destination, { replace: true });
       } catch (error) {
         toast({ title: "Couldn't sign in", description: error instanceof Error ? error.message : "Try again.", variant: "destructive" });
       }
@@ -47,7 +49,7 @@ const Login = () => {
       }
       loginWithUser(result.user);
       toast({ title: "Account created", description: "Welcome to flyer." });
-      navigate("/", { replace: true });
+      navigate(destination, { replace: true });
       return;
     }
 
@@ -57,7 +59,7 @@ const Login = () => {
       return;
     }
     loginWithUser(signIn.user);
-    navigate("/", { replace: true });
+    navigate(destination, { replace: true });
   };
 
   const toggleAuthMode = () => {
