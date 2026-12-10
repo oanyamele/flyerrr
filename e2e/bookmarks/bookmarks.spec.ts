@@ -105,8 +105,9 @@ test("a recipient can open a shared event after signing in", async ({ page, requ
   expect(new URL(eventUrl).pathname).toBe(`/event/${id}`);
 
   await page.evaluate(() => {
-    Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    const browserNavigator: object = Reflect.get(globalThis, "navigator");
+    Object.defineProperty(browserNavigator, "share", { configurable: true, value: undefined });
+    Object.defineProperty(browserNavigator, "clipboard", { configurable: true, value: undefined });
   });
   await page.getByRole("button", { name: "Share event" }).click();
   await expect(page.getByRole("textbox", { name: "Event link" })).toHaveValue(eventUrl);
